@@ -525,7 +525,7 @@ const RUNGS = {
   const s = slide();
   crumbs(s, [0, 1, 2, 3]);
   title(s, 'That’s the whole escalation.');
-  s.addText('Text, wait, call — sendMessage and placeEscalationCall are just Twilio’s APIs. The agent decides when to climb the ladder.', {
+  s.addText('Text, wait, call — human.text and human.call are just Twilio’s APIs. The agent decides when to climb the ladder.', {
     x: M, y: 1.72, w: CW, h: 0.45,
     fontFace: B, fontSize: 16.5, color: MUTED, valign: 'top', margin: 0, isTextBox: true,
   });
@@ -534,21 +534,18 @@ const RUNGS = {
     y: 2.3, w: 10.9, h: 4.0,
     lines: [
       [['// text first', CM]],
-      [['await ', KW], ['sendMessage', FN], ['(to, question);', PL]],
-      [['let', KW], [' reply = ', PL], ['await ', KW], ['pollForReply', FN],
-        ['({ from: to, timeoutMs: ', PL], ['20_000', NU], [' });', PL]],
+      [['await ', KW], ['human.', PL], ['text', FN], ['(question);', PL]],
+      [['let', KW], [' reply = ', PL], ['await ', KW], ['human.', PL], ['waitForReply', FN], ['(', PL], ['20_000', NU], [');', PL]],
+      [['if', KW], [' (reply) ', PL], ['return', KW], [' { decision: reply };', PL]],
       [],
       [['// nothing came back — pick up the phone', CM]],
-      [['if', KW], [' (!reply) {', PL]],
-      [['  await ', KW], ['placeEscalationCall', FN], ['(to, question);', PL]],
-      [['  reply = ', PL], ['await ', KW], ['pollForReply', FN],
-        ['({ from: to, timeoutMs: ', PL], ['90_000', NU], [' });', PL]],
-      [['}', PL]],
-      [['return', KW], [' { decision: reply.body };', PL]],
+      [['await ', KW], ['human.', PL], ['call', FN], ['(question);', PL]],
+      [['reply = ', PL], ['await ', KW], ['human.', PL], ['waitForReply', FN], ['(', PL], ['90_000', NU], [');', PL]],
+      [['return', KW], [' { decision: reply ?? SAFE_DEFAULT };', PL]],
     ],
   });
 
-  caption(s, 'Condensed from ' + APP_SRC + '/agent/tools.ts — full source is public: github.com/johnpapa/twilio-agents-on-watch. The real one also streams each step to the UI.', 6.5);
+  caption(s, 'Condensed from ' + APP_SRC + '/agent/ask-human.ts — full source is public: github.com/johnpapa/twilio-agents-on-watch. The real one also streams each step to the UI.', 6.5);
   s.addNotes(
     '[3:03-3:17]  Alt-tab back to the deck.\n\n' +
     '"Curious what\'s behind the magic of that escalation ladder? Here\'s ' +
@@ -669,7 +666,7 @@ const FITS_PAIR_X1 = FITS_PAIR_X0 + CARD_W + FITS_PAIR_GAP;
   codeBlock(s, {
     y: 2.3, w: 10.9, h: 3.5, objectName: 'codePanel',
     lines: [
-      [['const', KW], [' VOICE = ', PL], ["'Google.en-US-Chirp3-HD-Charon'", ST], [';', PL]],
+      [['const', KW], [' VOICE = ', PL], ["'Google.en-US-Chirp3-HD-Kore'", ST], [';', PL]],
       [],
       [['await ', KW], ['client.calls.', PL], ['create', FN], ['({', PL]],
       [['  to,', PL]],
@@ -1028,9 +1025,9 @@ function buildAppendixWantsToHoldSlide() {
     y: 2.75, w: 10.9, h: 3.55,
     lines: [
       [['function', KW], [' wantsToHold', FN], ['(decision) {', PL]],
-      [['  return', KW], [' classifyDecision', FN], ['(decision) !== ', PL], ["'send'", ST], [';', PL]],
+      [['  const', KW], [' kind = ', PL], ['classifyDecision', FN], ['(decision);', PL]],
+      [['  return', KW], [' kind === ', PL], ["'hold'", ST], [' || kind === ', PL], ["'unclear'", ST], [';', PL]],
       [['}', PL]],
-      [],
       [['if', KW], [' (', PL], ['wantsToHold', FN], ['(decision)) {', PL]],
       [['  // 8,264 awake → notified now, 4,136 asleep → held until 8am', CM]],
       [['} ', PL], ['else', KW], [' {', PL]],
@@ -1041,7 +1038,7 @@ function buildAppendixWantsToHoldSlide() {
 
   caption(
     s,
-    'Condensed from ' + APP_SRC + '/agent/tools.ts (sendTheNotice). wantsToHold() is a thin wrapper — classifyDecision, on the next slide, is where the real matching happens.',
+    'Condensed from ' + APP_SRC + '/agent/tools.ts (sendTheNotice) and decision.ts. wantsToHold() is a thin wrapper — classifyDecision, on the next slide, is where the real matching happens.',
     6.5,
   );
 
@@ -1090,7 +1087,7 @@ function buildAppendixSlide() {
 
   caption(
     s,
-    'Condensed from ' + APP_SRC + '/agent/tools.ts (classifyDecision + wantsToHold). The real word lists are longer, plus a NEGATES_HOLD check so “don’t hold them, send now” isn’t misread by the literal word “hold”.',
+    'Condensed from ' + APP_SRC + '/agent/decision.ts. The real word lists are longer, plus a “cancel” outcome and a NEGATES_HOLD check so “don’t hold them, send now” isn’t misread by the literal word “hold”.',
     6.5,
   );
 

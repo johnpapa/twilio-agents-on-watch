@@ -19,6 +19,7 @@
     "solution:live": "node tools/run.mjs solution start",
     "check": "node tools/check.mjs",
     "preflight": "npm run preflight -w starter",
+    "voice-check": "npm run voice-check -w solution",
     "sync-starter": "node tools/sync-starter.mjs",
     "test": "npm test -w solution && node tools/sync-starter.mjs --check && node tools/test-lessons.mjs",
     "typecheck": "npm run typecheck -w solution && npm run typecheck -w starter",

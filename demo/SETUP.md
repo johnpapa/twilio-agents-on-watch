@@ -90,7 +90,7 @@ Starts with `sk-ant-`.
 
 This is the credential that makes it an agent rather than a script: the model
 is what decides to stop and ask a human, and it's what writes the answer when
-someone texts a follow-up question you didn't rehearse. `npm run practice`
+someone texts a follow-up question you didn't rehearse. `npm run solution`
 doesn't need it — only the live run does.
 
 ---
@@ -133,7 +133,7 @@ cp .env.example .env        # then fill in the values from Part 1
 ## Part 3 — Prove it works
 
 ```bash
-npm run practice     # no credentials needed; the whole story, scripted
+npm run solution     # no credentials needed; the phone is a pretend one
 ```
 
 Opens `localhost:4200`. Hit **Run**. You should see the agent work out that
@@ -152,7 +152,7 @@ half an hour before you present.
 If it fails with **error 63015**, your sandbox join lapsed — redo step 5.
 
 ```bash
-npm start            # the real thing
+npm run solution:live   # the real thing
 ```
 
 Then, before you go anywhere near a stage:

@@ -13,11 +13,11 @@ From the root of the repo:
 
 ```bash
 npm install
-npm run practice
+npm run solution
 ```
 
-Open `localhost:4200` and select **Run**. Practice mode needs no accounts and
-sends nothing real.
+Open `localhost:4200` and select **Run**. This needs no accounts and
+sends nothing real: the phone is a pretend one.
 
 To send a real text and place a real call, follow [SETUP.md](./SETUP.md).
 
