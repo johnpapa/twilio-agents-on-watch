@@ -24,10 +24,13 @@ at a time. `README.md` describes the folders and commands.
 
 1. Run `npm run sync-starter`. It copies everything to `starter/` except the
    inside of the `#region Lesson` blocks, where the starter keeps its TODOs. It
-   also fills in the answers in the lesson READMEs.
+   also fills in the answers in the lesson READMEs. It never deletes a file: if
+   `starter/` has one that `solution/` doesn't, it tells you.
 2. Run `npm test`. It fails if the starter or a lesson's answer has drifted. It
    also takes the whole course on a copy of the starter. Each lesson's check
-   has to fail before the lesson is done, and pass after.
+   has to fail before the lesson is done, and pass after. Then it tries common
+   wrong answers, which must fail, and right answers written another way, which
+   must pass. Add a case to `tools/test-checks.mjs` when you change a check.
 3. Read the lesson that teaches what you changed. The tests can't tell if the
    words are still right.
 
@@ -80,7 +83,7 @@ A new file that learners don't need goes on the `SOLUTION_ONLY` list in
 | Command | What it covers |
 |---|---|
 | `npm run typecheck` | The starter and the solution |
-| `npm test` | Decision logic, the hook, the sync, and every lesson's check |
+| `npm test` | Decision logic, whole runs with a stand-in for Twilio, the hook, the sync, and every lesson's check |
 | `npm run build` | The browser app |
 | `npm run e2e` | The solution in a real browser, in practice mode |
 

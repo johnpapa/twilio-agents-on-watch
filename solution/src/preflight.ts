@@ -23,6 +23,10 @@ async function main() {
   console.log(`[preflight] sending a test WhatsApp message via the sandbox (${sandbox})…`);
   const client = getTwilioClient();
 
+  const notJoined =
+    `[preflight] FAIL -- ${to} hasn't joined the WhatsApp Sandbox, or the join expired (it lasts 72 hours). ` +
+    `From that phone, text "join <your-sandbox-code>" to ${sandbox}, then re-run this.`;
+
   let message;
   try {
     message = await client.messages.create({
@@ -32,10 +36,7 @@ async function main() {
     });
   } catch (err) {
     if (isTwilioError(err) && err.code === SANDBOX_NOT_JOINED_ERROR_CODE) {
-      console.error(
-        `[preflight] FAIL -- ${to} hasn't joined the WhatsApp Sandbox, or the join expired (it lasts 72 hours). ` +
-          `From that phone, text "join <your-sandbox-code>" to ${sandbox}, then re-run this.`,
-      );
+      console.error(notJoined);
       process.exit(1);
     }
     console.error(`[preflight] FAIL -- Twilio refused the message: ${err instanceof Error ? err.message : err}`);
@@ -55,7 +56,11 @@ async function main() {
       process.exit(0);
     }
     if (BAD_STATUSES.has(fetched.status)) {
-      console.error(`[preflight] FAIL -- status=${fetched.status}, errorCode=${fetched.errorCode ?? 'n/a'}`);
+      console.error(
+        fetched.errorCode === SANDBOX_NOT_JOINED_ERROR_CODE
+          ? notJoined
+          : `[preflight] FAIL -- status=${fetched.status}, errorCode=${fetched.errorCode ?? 'n/a'}`,
+      );
       process.exit(1);
     }
     await sleep(POLL_INTERVAL_MS);

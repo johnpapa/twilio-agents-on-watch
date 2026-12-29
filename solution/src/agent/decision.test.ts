@@ -57,9 +57,69 @@ const classifyCases: [string, 'send' | 'hold' | 'cancel' | 'unclear'][] = [
   ['wait a sec', 'hold'],
   ['wait', 'hold'],
 
-  // The same negation trap, on the cancel side: "send it" appears literally
-  // but the meaning is don't. CANCEL_WORDS has to win here, not SEND_WORDS.
-  ["don't send it, hold off instead", 'cancel'],
+  // Canceling means the people who are awake hear nothing either, so a reply
+  // that also says to hold gets asked about.
+  ["don't send it, hold off instead", 'unclear'],
+  ["don't send until morning", 'unclear'],
+  ['stop, hold them', 'unclear'],
+  ['hold on, send all', 'unclear'],
+
+  // Phone keyboards type a curly apostrophe, which has to mean the same thing.
+  ['don’t send it', 'cancel'],
+  ['don’t wake them', 'hold'],
+  ['don’t hold them, send now', 'send'],
+  ['never send them', 'cancel'],
+
+  // Anything short of a plain yes must not wake 4,000 people. Asking again
+  // costs a text.
+  ["can't talk now, who is this?", 'unclear'],
+  ['not now', 'unclear'],
+  ["don't do it", 'unclear'],
+  ["don't text everyone", 'unclear'],
+  ['let everyone sleep', 'hold'],
+  ["please don't go ahead", 'unclear'],
+  ['is everyone ok?', 'unclear'],
+  ['send all?', 'unclear'],
+  ["I'm in a meeting now", 'unclear'],
+  ['all good', 'unclear'],
+  ['I have to go', 'unclear'],
+  ['no one should get it now', 'unclear'],
+  ["don't wait for me", 'unclear'],
+  ["don't cancel", 'unclear'],
+  ['(a message with no words)', 'unclear'],
+
+  ['send it tomorrow', 'unclear'],
+  ['send it at 8', 'unclear'],
+  ['send all except asleep', 'unclear'],
+  ["if you send it now you're fired", 'unclear'],
+  ['why would you send all of them', 'unclear'],
+  ['let me do it', 'unclear'],
+
+  ...[
+    'send it 8am', 'send it Monday', 'send it next week', 'send it once they wake up', 'do it at eight',
+    'send it to the ones who are up', 'send it just to Tokyo', 'send all minus Tokyo', 'send it to me first',
+    'bad idea to send it', 'too early to send it', 'nothing to send', 'I didnt say send it', 'don t send it',
+    'what did you send', 'who told you to send it', 'is it ok to send it', 'go ahead with the safe option',
+    'No, go ahead with holding', 'thanks all', 'ok thanks everyone', 'all right', 'just now', 'tell me more',
+  ].map((text): [string, 'unclear'] => [text, 'unclear']),
+
+  // Still a plain yes.
+  ...['send everything', 'send the notice', 'send this', 'send immediately', 'wake them up', 'yes to all', "don't hold them", 'go ahead and send it', 'send all, thanks!'].map(
+    (text): [string, 'send'] => [text, 'send'],
+  ),
+  ['send em', 'send'],
+  ['send to everyone', 'send'],
+  ['Send all 👍', 'send'],
+  ['yes, send', 'send'],
+  ['yes send all please', 'send'],
+  ['Send All!', 'send'],
+  ['everyone', 'send'],
+  ['all of them', 'send'],
+  ['go', 'send'],
+  ['now', 'send'],
+  ['no, send all', 'send'],
+  ['text everyone now', 'send'],
+  ['no problem, go ahead', 'send'],
 
   // Genuinely unclear -- neither list matches, or both do.
   ['ok', 'unclear'],
@@ -72,7 +132,7 @@ const classifyCases: [string, 'send' | 'hold' | 'cancel' | 'unclear'][] = [
   // The no-reply fallback's own generated text has to round-trip as
   // something wantsToHold() reads as hold -- confirms that text was chosen
   // deliberately, not by accident.
-  ['no response after the call — holding everyone until morning by default', 'unclear'],
+  ['no response after the call — holding everyone until morning by default', 'hold'],
 ];
 
 let failed = 0;

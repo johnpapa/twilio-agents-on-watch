@@ -34,8 +34,8 @@ function requireEnv(name: string): string {
 }
 
 /**
- * Guarantees a leading "+" (E.164) regardless of how the number was typed
- * into .env. Found on a real run: PRESENTER_PHONE_NUMBER without the "+"
+ * Turns however the number was typed into .env, such as "+1 (555) 010-0100",
+ * into the plain "+15550100100" (E.164) that Twilio uses in its replies. Found on a real run: PRESENTER_PHONE_NUMBER without the "+"
  * still worked for outbound sends -- Twilio normalizes what it dials/texts
  * -- but every inbound reply comes back from Twilio's API *with* the "+",
  * so messaging.ts's exact-string match against the un-normalized env value
@@ -43,7 +43,7 @@ function requireEnv(name: string): string {
  * poll just never saw a reply, no matter how fast the human replied.
  */
 function normalizePhone(value: string): string {
-  return value.startsWith('+') ? value : `+${value.replace(/\D/g, '')}`;
+  return `+${value.replace(/\D/g, '')}`;
 }
 
 // The Twilio WhatsApp Sandbox number is shared across every Twilio account --

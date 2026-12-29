@@ -13,7 +13,7 @@
     "preflight": "tsx src/preflight.ts",
     "voice-check": "tsx src/voice-check.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/agent/decision.test.ts && tsx src/agent/human.test.ts && tsx src/hooks/ask-human-hook.test.ts"
+    "test": "tsx src/agent/decision.test.ts && tsx src/agent/human.test.ts && tsx src/agent/run.test.ts && tsx src/hooks/ask-human-hook.test.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.47",

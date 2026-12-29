@@ -22,11 +22,13 @@ useTwilioClientForChecks({
     },
     list: async (options: Record<string, unknown>) => {
       listed = options;
-      return [
+      const inbox = [
+        { sid: 'SM4', direction: 'inbound', from: 'whatsapp:+15550109999', body: 'a stranger', dateSent: at(30) },
         { sid: 'SM3', direction: 'inbound', from: `whatsapp:${YOU}`, body: 'second', dateSent: at(20) },
         { sid: 'SM2', direction: 'inbound', from: `whatsapp:${YOU}`, body: 'hold them', dateSent: at(10) },
         { sid: 'SM1', direction: 'outbound-api', from: SANDBOX, body: 'ours', dateSent: at(5) },
       ];
+      return inbox.slice(0, (options.limit as number | undefined) ?? inbox.length);
     },
   },
 });
@@ -49,6 +51,7 @@ await check('Step 4: listInboundSince() asks for messages to the Sandbox number'
   await listInboundSince(since);
   if (!listed) return 'client.messages.list() was never called.';
   if (!(listed.dateSentAfter instanceof Date)) return '`dateSentAfter` should be a date.';
+  if (listed.dateSentAfter > since) return '`dateSentAfter` is too late. Use oneSecondBefore(since).';
   return same(listed.to, SANDBOX, '`to`');
 });
 

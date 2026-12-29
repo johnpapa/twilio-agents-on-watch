@@ -2,7 +2,7 @@ import { sendMessage, placeEscalationCall, fetchMessageStatus, PRESENTER_NUMBER 
 import type { InboundMessage } from '../twilio/messaging.js';
 import { publish } from '../sse.js';
 import { classifyDecision } from './decision.js';
-import { pollForReply, type Human } from './ask-human.js';
+import { pollForReply, type Human, type PollOptions } from './ask-human.js';
 import { setAwaitingDecisionFrom, markHandled } from './conversation.js';
 
 const TICK_MS = 1_000;
@@ -12,6 +12,8 @@ const TEXT_POLL_MS = Number(process.env.POLL_INTERVAL_MS) || 2_000;
 // text). Keeps a confused human from silently getting the safe-default
 // outcome without ever being told their answer didn't parse.
 const CLARIFY_ROUNDS = 2;
+/** Stands in for a photo or a voice note, which arrives with no text in it. */
+const NO_WORDS = '(a message with no words)';
 const CLARIFY_MESSAGE =
   'Sorry, not sure what you mean — reply "hold them", "send all", or "cancel" so I know what to do.';
 
@@ -44,17 +46,24 @@ export function connectToHuman(runId: string): Human {
       // that lands while the phone is being dialled still counts.
       const via = called ? 'whatsapp-after-call' : 'whatsapp';
       const reply = await pollUntilClear(runId, to, textedAt, timeoutMs, TEXT_POLL_MS, via);
-      return reply?.body ?? null;
+      return reply && wordsIn(reply);
     },
 
     async call(question) {
       publish(runId, { type: 'escalating', message: 'no answer — escalating to voice' });
       publish(runId, { type: 'calling', to });
       called = true;
-      await placeEscalationCall(to, question);
+      try {
+        await placeEscalationCall(to, question);
+      } catch (err) {
+        // They can still answer the text, so keep waiting for that.
+        showDropout(runId, "the call didn't go through", err);
+      }
     },
   };
 }
+
+const wordsIn = (reply: InboundMessage) => reply.body?.trim() || NO_WORDS;
 
 function startTicker(runId: string): ReturnType<typeof setInterval> {
   const start = Date.now();
@@ -132,7 +141,7 @@ async function pollUntilClear(
     // try/finally so the on-screen counter stops even when the poll throws.
     let reply: InboundMessage | null;
     try {
-      reply = await pollForReply({ from: to, since: windowStart, timeoutMs, intervalMs });
+      reply = await pollThroughDropouts({ from: to, since: windowStart, timeoutMs, intervalMs });
     } finally {
       clearInterval(ticker);
     }
@@ -143,17 +152,55 @@ async function pollUntilClear(
     // Claim the SID before publishing -- see markHandled's own comment for
     // why the awaitingDecisionFrom guard alone can't be trusted here.
     markHandled(reply.sid);
-    publish(runId, { type: 'reply', text: reply.body, via });
+    publish(runId, { type: 'reply', text: wordsIn(reply), via });
 
-    if (classifyDecision(reply.body) !== 'unclear' || round >= CLARIFY_ROUNDS) {
+    if (classifyDecision(wordsIn(reply)) !== 'unclear' || round >= CLARIFY_ROUNDS) {
       return reply;
     }
 
     publish(runId, { type: 'message-sent', to, body: CLARIFY_MESSAGE, kind: 'clarify' });
-    await sendMessage(to, CLARIFY_MESSAGE);
+    try {
+      await sendMessage(to, CLARIFY_MESSAGE);
+    } catch (err) {
+      showDropout(runId, "that text didn't go through", err);
+    }
     // Start just after the reply we've already read. Twilio rounds to the
     // second and listInboundSince() looks back one, so starting from "now"
     // could read the same unclear reply again and ask twice.
     windowStart = new Date(reply.dateSent.getTime() + 1000);
   }
+}
+
+/**
+ * pollForReply(), carrying on if the network or Twilio has a bad moment. A
+ * two-second Wi-Fi drop shouldn't end a run that is waiting for a person.
+ */
+async function pollThroughDropouts(options: PollOptions): Promise<InboundMessage | null> {
+  const deadline = Date.now() + options.timeoutMs;
+
+  while (true) {
+    try {
+      return await pollForReply({ ...options, timeoutMs: Math.max(0, deadline - Date.now()) });
+    } catch (err) {
+      if (!isTemporary(err)) throw err;
+      // The network is still down, so move on to the next way to reach them.
+      if (Date.now() >= deadline) return null;
+      console.error('[askHuman] a check for replies failed, trying again:', err instanceof Error ? err.message : err);
+      await new Promise((resolve) => setTimeout(resolve, options.intervalMs));
+    }
+  }
+}
+
+/** Shows a bad moment on the screen. Anything else, such as a wrong number, still ends the run. */
+function showDropout(runId: string, what: string, err: unknown): void {
+  if (!isTemporary(err)) throw err;
+  const message = `${what} (${err instanceof Error ? err.message : err}), so I'm still waiting for a reply`;
+  publish(runId, { type: 'step', tool: 'askHuman', message });
+}
+
+/** True for a lost connection, a busy Twilio (429) or a Twilio outage (5xx). */
+function isTemporary(err: unknown): boolean {
+  const { status, code } = err as { status?: number; code?: string | number };
+  if (typeof status === 'number') return status === 429 || status >= 500;
+  return typeof code === 'string';
 }

@@ -1073,13 +1073,13 @@ function buildAppendixSlide() {
   codeBlock(s, {
     y: 2.75, w: 10.9, h: 3.55,
     lines: [
-      [['// "nah let it wait", "go for it" — not just the two exact phrases', CM]],
-      [['const', KW], [' SEND_WORDS = ', PL], ['/\\b(all|now|go|send it|ship it|…)\\b/i', ST], [';', PL]],
+      [['// a send can’t be undone, so a yes has to be nothing but yes words', CM]],
+      [['const', KW], [' SEND_VOCABULARY = ', PL], ['/^((yes|ok|send|all|now|go ahead|…)( |$))+$/', ST], [';', PL]],
       [['const', KW], [' HOLD_WORDS = ', PL], ['/\\b(hold|wait|morning|keep them|…)\\b/i', ST], [';', PL]],
       [],
       [['function', KW], [' classifyDecision', FN], ['(text) {', PL]],
-      [['  if', KW], [' (saysSend && !saysHold) ', PL], ['return', KW], [" 'send';", ST]],
-      [['  if', KW], [' (saysHold && !saysSend) ', PL], ['return', KW], [" 'hold';", ST]],
+      [['  if', KW], [' (saysHold) ', PL], ['return', KW], [" 'hold';", ST]],
+      [['  if', KW], [' (isPlainYes) ', PL], ['return', KW], [" 'send';", ST]],
       [['  return', KW], [" 'unclear';", ST], ['  // → ask again, don’t guess', CM]],
       [['}', PL]],
     ],
@@ -1087,7 +1087,7 @@ function buildAppendixSlide() {
 
   caption(
     s,
-    'Condensed from ' + APP_SRC + '/agent/decision.ts. The real word lists are longer, plus a “cancel” outcome and a NEGATES_HOLD check so “don’t hold them, send now” isn’t misread by the literal word “hold”.',
+    'Condensed from ' + APP_SRC + '/agent/decision.ts. The real word lists are longer. It also handles “cancel”, and asks again when a reply points both ways, like “wait, go ahead”.',
     6.5,
   );
 
