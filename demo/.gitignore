@@ -1,0 +1,4 @@
+# Deck build scratch (transitions.py unzips the pptx here)
+slides/unpacked/
+slides/node_modules/
+slides/join-qr.png
