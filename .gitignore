@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Env
+.env
+.env.local
+
+# Server data
+starter/data/
+solution/data/
+.lesson-test/
+
+# Angular client
+client/dist/
+client/.angular/
+client/.vscode/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store

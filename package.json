@@ -1,0 +1,31 @@
+{
+  "name": "twilio-agents-on-watch",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A hands-on course: build an agent that texts a human, and calls when the text goes unanswered.",
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  },
+  "workspaces": [
+    "starter",
+    "solution"
+  ],
+  "scripts": {
+    "postinstall": "npm install --prefix client",
+    "practice": "node tools/run.mjs starter practice",
+    "start": "node tools/run.mjs starter start",
+    "dev": "node tools/run.mjs starter dev",
+    "solution": "node tools/run.mjs solution practice",
+    "solution:live": "node tools/run.mjs solution start",
+    "check": "node tools/check.mjs",
+    "preflight": "npm run preflight -w starter",
+    "sync-starter": "node tools/sync-starter.mjs",
+    "test": "npm test -w solution && node tools/sync-starter.mjs --check && node tools/test-lessons.mjs",
+    "typecheck": "npm run typecheck -w solution && npm run typecheck -w starter",
+    "build": "npm run build --prefix client",
+    "e2e": "npm run e2e --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1"
+  }
+}

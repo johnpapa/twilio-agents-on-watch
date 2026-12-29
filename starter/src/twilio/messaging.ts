@@ -1,0 +1,91 @@
+import type { MessageInstance } from 'twilio/lib/rest/api/v2010/account/message.js';
+import { getTwilioClient, WHATSAPP_NUMBER } from './client.js';
+
+export interface InboundMessage {
+  sid: string;
+  from: string; // plain E.164 -- the "whatsapp:" prefix is stripped before this leaves the module
+  body: string;
+  dateSent: Date;
+}
+
+const asWhatsApp = (e164: string) => (e164.startsWith('whatsapp:') ? e164 : `whatsapp:${e164}`);
+const stripWhatsApp = (addr: string) => addr.replace(/^whatsapp:/, '');
+
+/**
+ * Texting runs over the Twilio WhatsApp Sandbox by default -- real
+ * messages, no A2P 10DLC brand/campaign registration, no multi-day wait.
+ * The tradeoff: only numbers that have texted "join <code>" to the sandbox
+ * number can receive from it, and that join expires after 72 hours. See
+ * the README for what changes if you move this to a registered SMS number
+ * for production.
+ */
+export async function sendMessage(to: string, body: string): Promise<string> {
+  // #region Lesson 02, step 3: send a WhatsApp message
+  // TODO: Send `body` to `to` with client.messages.create(), then return the
+  // message's sid.
+  throw new Error("sendMessage() isn't written yet. That's lesson 02, step 3.");
+  // #endregion
+}
+
+export interface MessageDeliveryStatus {
+  status: string;
+  errorCode: number | null;
+  errorMessage: string | null;
+}
+
+/**
+ * A successful `create()` only means Twilio accepted the request -- actual
+ * delivery (or a carrier/WhatsApp-side rejection) happens async, and this
+ * app never checked it. Found on a real run: the human's phone never buzzed,
+ * the run escalated to a call anyway, and there was no way to tell "message
+ * genuinely ignored" from "message never arrived" until now. Call this a few
+ * seconds after `sendMessage` and surface a failed/undelivered status rather
+ * than silently treating it the same as a human who just hasn't replied yet.
+ */
+export async function fetchMessageStatus(sid: string): Promise<MessageDeliveryStatus> {
+  const client = getTwilioClient();
+  const message = await client.messages(sid).fetch();
+  return {
+    status: message.status,
+    errorCode: message.errorCode ?? null,
+    errorMessage: message.errorMessage ?? null,
+  };
+}
+
+/**
+ * Lists the WhatsApp messages people have sent to our Sandbox number since a
+ * given moment. No webhook: we ask Twilio for the list, so this works on a
+ * laptop with no public URL.
+ */
+export async function listInboundSince(
+  since: Date,
+  opts: { from?: string } = {},
+): Promise<InboundMessage[]> {
+  // #region Lesson 02, step 4: read the replies
+  // TODO: Get the messages sent to the Sandbox number with
+  // client.messages.list(), then hand them to toInbound().
+  throw new Error("listInboundSince() isn't written yet. That's lesson 02, step 4.");
+  // #endregion
+}
+
+/**
+ * `dateSentAfter` has one-second granularity on Twilio's side, so we back off
+ * by a second to avoid missing a message sent in the same tick we started
+ * polling from.
+ */
+const oneSecondBefore = (date: Date) => new Date(date.getTime() - 1000);
+
+/** Twilio's message list, cut down to the inbound ones we asked for, oldest first. */
+function toInbound(messages: MessageInstance[], since: Date, from?: string): InboundMessage[] {
+  return messages
+    .filter((m) => m.direction === 'inbound')
+    .filter((m) => (from ? stripWhatsApp(m.from) === from : true))
+    .filter((m) => m.dateSent && m.dateSent > oneSecondBefore(since))
+    .map((m) => ({
+      sid: m.sid,
+      from: stripWhatsApp(m.from),
+      body: m.body,
+      dateSent: m.dateSent as Date,
+    }))
+    .sort((a, b) => a.dateSent.getTime() - b.dateSent.getTime());
+}
