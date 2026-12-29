@@ -2,28 +2,20 @@
  * Works out what a human's text reply actually means: send, hold, cancel, or
  * not clear enough to say. No Twilio and no model in here, just words.
  */
-const NEGATES_HOLD = /\b(don'?t|do not|no need to|skip|forget)\s+(hold|wait)\b(?!\s+(for|up|on)\b)/i;
-const NOT_HOLDING = /\b(don'?t|do not|no need to)\s+(hold|wait)\b/i;
-// Phrases that can only mean "send it".
-const SEND_PHRASES =
-  /\b(send (?:it|all|them|em|now|to all|to everyone|everyone|everybody|anyway)|(?:text|notify|tell) (?:them|everyone|everybody|all)|go ahead|go for it|blast|do it|ship it|proceed|fire away|push it out)\b|\bsend[\s.!]*$/i;
-// "all", "now" and "go" turn up in all sorts of texts ("I'm in a meeting
-// now"), so they only count when there's nothing else in the reply.
-const BARE_SEND =
-  /^(?=.*\b(?:go|now|all|everyone|everybody)\b)(?:(?:yes|yeah|yep|ok|okay|sure|please|just|go|right|now|all|of|them|everyone|everybody)[\s,.!]*)+$/i;
-// Any of these beside a "send" word means it isn't a plain yes.
-const NOT_A_YES =
-  /\?|\b(?:not|never|nobody|none|cannot|[a-z]+n't|dont|cant|wont|shouldnt)\b|\bno\s+(?!problem|worries|need|rush|send|just|go ahead)[a-z]/i;
-// A condition, an exception or another time: "send it tomorrow", "all except
-// Tokyo", "if you send it now you're fired".
-const WITH_CONDITIONS =
-  /\b(?:if|unless|until|till|except|only|but|why|when|after|before|would|could|tomorrow|tonight|awake|asleep|bed|let me|i'll|at \d+|in \d+|in an?)\b/i;
+const NOT_HOLDING = /\b(?:don'?t|do not|no need to|skip|forget)\s+(?:hold|wait)\b(?:\s+(?:them|it|em)\b)?/i;
+// Sending can't be undone, so the whole reply has to be made of these words.
+// Looking for "send it" anywhere isn't enough: "send it Monday", "too early to
+// send it" and "send all minus Tokyo" all contain a yes, and none of them is one.
+const SEND_VOCABULARY =
+  /^(?:(?:no problem|no worries|fire away|push it out|wake (?:them|everyone|everybody)(?: up)?|go for it|go ahead|yes|yeah|yep|yup|ok|okay|sure|definitely|absolutely|please|pls|just|and|right now|anyway|immediately|asap|send|ship|blast|text|notify|tell|proceed|do it|go|now|all|everyone|everybody|everything|of|to|them|em|it|this|the|notice|message|thanks|thank you)(?: |$))+$/;
+const SEND_ACTION = /\b(?:send|ship|blast|text|notify|tell|proceed|do it|go|fire away|push it out|wake)\b/;
+// One of these alone is an answer too: we asked "send all?".
+const SEND_TO_ALL = /^(?!.*\bthank)(?!just now).*\b(?:now|all|everyone|everybody|everything)\b/;
+// Beside a hold word, this means the reply points both ways.
+const MENTIONS_SENDING = /\b(?:send (?:it|all|them|em|now)|go ahead|go for it|ship it|blast)\b/i;
 const NEGATES_CANCEL = /\b(?:don'?t|do not|never)\s+(?:cancel|stop|abort)\b/i;
 const HOLD_WORDS =
   /\b(hold|wait|morning|later|queue|schedule|delay|keep them|pause|hang on|hang tight|let (?:them|em|everyone|everybody|people) sleep|not yet|don'?t wake)\b/i;
-// Checked before SEND_WORDS/HOLD_WORDS, not after -- "don't send it" would
-// otherwise match SEND_WORDS' literal "send it" and read as the opposite of
-// what was said, the same trap NEGATES_HOLD exists to avoid on the hold side.
 // `stop` is here on its own; `wait` deliberately is not -- `wait` (and
 // "wait a sec") already means hold in HOLD_WORDS, and letting it also mean
 // cancel would make the same word claim two different outcomes with no way
@@ -35,7 +27,7 @@ const CANCEL_WORDS =
  * A real reply is casual ("nah let it wait", "go for it", "keep them till
  * morning is fine"), not one of the exact phrases the SMS prompt suggests --
  * found on a real run where natural phrasings needed to work, not just an
- * exact match. `NEGATES_HOLD` exists because "hold" words are broad enough
+ * exact match. `NOT_HOLDING` exists because "hold" words are broad enough
  * that a literal "don't hold them, send now" would otherwise match on the
  * word "hold" alone and do the opposite of what was said.
  *
@@ -53,20 +45,23 @@ export function classifyDecision(reply: string): 'send' | 'hold' | 'cancel' | 'u
   const text = reply.trim().replace(/[‘’ʼ´`]/g, "'");
 
   if (NEGATES_CANCEL.test(text)) return 'unclear';
-  if (CANCEL_WORDS.test(text)) return 'cancel';
 
-  const notHolding = NEGATES_HOLD.test(text);
-  const rest = text.replace(NEGATES_HOLD, '');
-  const saysSend = notHolding || SEND_PHRASES.test(rest) || BARE_SEND.test(rest);
+  const rest = text.replace(NOT_HOLDING, '');
   const saysHold = HOLD_WORDS.test(rest);
+  // "Don't send until morning" could mean either one, so ask.
+  if (CANCEL_WORDS.test(text)) return saysHold ? 'unclear' : 'cancel';
+  if (saysHold) return MENTIONS_SENDING.test(rest) ? 'unclear' : 'hold';
+  return isPlainYes(rest) || (rest !== text && !/[a-z]/i.test(rest)) ? 'send' : 'unclear';
+}
 
-  // Sending can't be undone, so it needs a plain yes. Anything else gets asked
-  // about again.
-  const plainYes = !NOT_A_YES.test(rest) && !WITH_CONDITIONS.test(rest);
-  if (saysSend && !saysHold && plainYes) return 'send';
-  // "Don't wait for me" has a hold word in it, but it isn't asking to hold.
-  if (saysHold && !saysSend && !NOT_HOLDING.test(rest)) return 'hold';
-  return 'unclear';
+function isPlainYes(text: string): boolean {
+  if (text.includes('?')) return false;
+  const words = text
+    .toLowerCase()
+    .replace(/^\s*(?:no|nah)\s*[,.!]/, '') // "no, send all"
+    .replace(/[^a-z0-9']+/g, ' ')
+    .trim();
+  return SEND_VOCABULARY.test(words) && (SEND_ACTION.test(words) || SEND_TO_ALL.test(words));
 }
 
 export function wantsToHold(decision: string): boolean {

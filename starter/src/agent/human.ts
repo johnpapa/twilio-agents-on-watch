@@ -53,7 +53,12 @@ export function connectToHuman(runId: string): Human {
       publish(runId, { type: 'escalating', message: 'no answer — escalating to voice' });
       publish(runId, { type: 'calling', to });
       called = true;
-      await placeEscalationCall(to, question);
+      try {
+        await placeEscalationCall(to, question);
+      } catch (err) {
+        // They can still answer the text, so keep waiting for that.
+        showDropout(runId, "the call didn't go through", err);
+      }
     },
   };
 }
@@ -154,7 +159,11 @@ async function pollUntilClear(
     }
 
     publish(runId, { type: 'message-sent', to, body: CLARIFY_MESSAGE, kind: 'clarify' });
-    await sendMessage(to, CLARIFY_MESSAGE);
+    try {
+      await sendMessage(to, CLARIFY_MESSAGE);
+    } catch (err) {
+      showDropout(runId, "that text didn't go through", err);
+    }
     // Start just after the reply we've already read. Twilio rounds to the
     // second and listInboundSince() looks back one, so starting from "now"
     // could read the same unclear reply again and ask twice.
@@ -174,10 +183,19 @@ async function pollThroughDropouts(options: PollOptions): Promise<InboundMessage
       return await pollForReply({ ...options, timeoutMs: Math.max(0, deadline - Date.now()) });
     } catch (err) {
       if (!isTemporary(err)) throw err;
+      // The network is still down, so move on to the next way to reach them.
+      if (Date.now() >= deadline) return null;
       console.error('[askHuman] a check for replies failed, trying again:', err instanceof Error ? err.message : err);
       await new Promise((resolve) => setTimeout(resolve, options.intervalMs));
     }
   }
+}
+
+/** Shows a bad moment on the screen. Anything else, such as a wrong number, still ends the run. */
+function showDropout(runId: string, what: string, err: unknown): void {
+  if (!isTemporary(err)) throw err;
+  const message = `${what} (${err instanceof Error ? err.message : err}), so I'm still waiting for a reply`;
+  publish(runId, { type: 'step', tool: 'askHuman', message });
 }
 
 /** True for a lost connection, a busy Twilio (429) or a Twilio outage (5xx). */

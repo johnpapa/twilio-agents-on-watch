@@ -57,9 +57,12 @@ const classifyCases: [string, 'send' | 'hold' | 'cancel' | 'unclear'][] = [
   ['wait a sec', 'hold'],
   ['wait', 'hold'],
 
-  // The same negation trap, on the cancel side: "send it" appears literally
-  // but the meaning is don't. CANCEL_WORDS has to win here, not SEND_WORDS.
-  ["don't send it, hold off instead", 'cancel'],
+  // Canceling means the people who are awake hear nothing either, so a reply
+  // that also says to hold gets asked about.
+  ["don't send it, hold off instead", 'unclear'],
+  ["don't send until morning", 'unclear'],
+  ['stop, hold them', 'unclear'],
+  ['hold on, send all', 'unclear'],
 
   // Phone keyboards type a curly apostrophe, which has to mean the same thing.
   ['don’t send it', 'cancel'],
@@ -92,7 +95,18 @@ const classifyCases: [string, 'send' | 'hold' | 'cancel' | 'unclear'][] = [
   ['why would you send all of them', 'unclear'],
   ['let me do it', 'unclear'],
 
+  ...[
+    'send it 8am', 'send it Monday', 'send it next week', 'send it once they wake up', 'do it at eight',
+    'send it to the ones who are up', 'send it just to Tokyo', 'send all minus Tokyo', 'send it to me first',
+    'bad idea to send it', 'too early to send it', 'nothing to send', 'I didnt say send it', 'don t send it',
+    'what did you send', 'who told you to send it', 'is it ok to send it', 'go ahead with the safe option',
+    'No, go ahead with holding', 'thanks all', 'ok thanks everyone', 'all right', 'just now', 'tell me more',
+  ].map((text): [string, 'unclear'] => [text, 'unclear']),
+
   // Still a plain yes.
+  ...['send everything', 'send the notice', 'send this', 'send immediately', 'wake them up', 'yes to all', "don't hold them", 'go ahead and send it', 'send all, thanks!'].map(
+    (text): [string, 'send'] => [text, 'send'],
+  ),
   ['send em', 'send'],
   ['send to everyone', 'send'],
   ['Send all 👍', 'send'],

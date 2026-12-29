@@ -24,6 +24,7 @@ let calls = 0;
 let inbox: Record<string, unknown>[] = [];
 let nextId = 1;
 let onText: (count: number) => void = () => {};
+let onCall: () => void = () => {};
 let onList: () => void = () => {};
 
 const reply = (body: string | null, from = YOU) =>
@@ -41,7 +42,7 @@ useTwilioClientForChecks({
       return inbox;
     },
   }),
-  calls: { create: async () => { calls++; return { sid: 'CA-out' }; } },
+  calls: { create: async () => { calls++; onCall(); return { sid: 'CA-out' }; } },
 });
 
 const networkError = (extra: object) => Object.assign(new Error('connection lost'), extra);
@@ -51,7 +52,7 @@ const notified = () =>
 let failed = 0;
 let passed = 0;
 async function test(what: string, body: () => Promise<Record<string, [unknown, unknown]>>) {
-  texts = []; calls = 0; inbox = []; onText = () => {}; onList = () => {};
+  texts = []; calls = 0; inbox = []; onText = () => {}; onList = () => {}; onCall = () => {};
   initDb();
   try {
     for (const [name, [got, want]] of Object.entries(await body())) {
@@ -103,6 +104,24 @@ await test('a run still finishes when its last text can’t be sent', async () =
   return { notified: [notified(), 12_400] };
 });
 
+await test('a network that stays down ends in a call, then the safe default', async () => {
+  onList = () => { throw networkError({ code: 'ECONNRESET' }); };
+  await run();
+  return { calls: [calls, 1], everyone: [notified() < 12_400, true] };
+});
+
+await test('a call that fails for a moment still leaves time to answer', async () => {
+  onCall = () => { reply('send all'); throw networkError({ status: 503 }); };
+  await run();
+  return { notified: [notified(), 12_400] };
+});
+
+await test('a call Twilio refuses is shown, not hidden', async () => {
+  onCall = () => { throw networkError({ status: 400, code: 21219 }); };
+  const message = await run().then(() => 'finished', (err: Error) => err.message);
+  return { result: [message, 'connection lost'] };
+});
+
 // With a model in charge, the human's own words decide, not the model's copy.
 const options = { toolCallId: 'test', messages: [], context: {} } as never;
 await test('a model that misquotes the human can’t wake anyone', async () => {
@@ -112,6 +131,18 @@ await test('a model that misquotes the human can’t wake anyone', async () => {
   await tools.askHuman.execute!({ question: 'Send now, or hold?' }, options);
   await tools.sendTheNotice.execute!({ decision: 'send all' }, options);
   return { everyone: [notified() < 12_400, true] };
+});
+
+await test('a model that sends before the human answers has to wait', async () => {
+  const tools = buildTools('test', { prompt: 'x', audience: null, lastDecision: null });
+  await tools.checkAudience.execute!({}, options);
+  const asking = tools.askHuman.execute!({ question: 'Send now, or hold?' }, options);
+  const early = await Promise.resolve(tools.sendTheNotice.execute!({ decision: 'hold' }, options))
+    .then(() => 'sent', () => 'refused');
+  reply('send all');
+  await asking;
+  await tools.sendTheNotice.execute!({ decision: 'send all' }, options);
+  return { early: [early, 'refused'], notified: [notified(), 12_400] };
 });
 
 await test('a model that never asked can’t wake anyone', async () => {

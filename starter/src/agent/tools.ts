@@ -36,6 +36,7 @@ export function buildTools(runId: string, ctx: RunContext) {
   // The human's own words. sendTheNotice acts on these, not on the model's
   // copy of them, so a model that misquotes a "hold" can't wake anyone.
   let humanDecision: string | null = null;
+  let stillAsking = false;
 
   const checkAudience = tool({
     description:
@@ -83,7 +84,8 @@ export function buildTools(runId: string, ctx: RunContext) {
       }
       askHumanCalled = true;
 
-      const answer = await climbTheLadder(question, connectToHuman(runId));
+      stillAsking = true;
+      const answer = await climbTheLadder(question, connectToHuman(runId)).finally(() => (stillAsking = false));
 
       humanDecision = answer.decision;
 
@@ -110,6 +112,7 @@ export function buildTools(runId: string, ctx: RunContext) {
       const slice = ctx.audience;
       if (!slice) throw new Error('sendTheNotice called before checkAudience.');
 
+      if (stillAsking) throw new Error('The human has not answered yet. Wait for askHuman, then call this.');
       const decision = askHumanCalled ? (humanDecision ?? SAFE_DEFAULT) : fromModel;
       if (!askHumanCalled && slice.asleep > 0 && !wantsToCancel(decision)) {
         throw new Error('People are asleep, so this is not yours to decide. Call askHuman first.');

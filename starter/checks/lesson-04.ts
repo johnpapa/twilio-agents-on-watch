@@ -59,8 +59,11 @@ await check('Step 2: it keeps checking on its own', async () => {
 
   let crashed = false;
   process.once('unhandledRejection', () => (crashed = true));
+  const logError = console.error;
+  console.error = () => {};
   inboxChecks.failNext = true;
   await sleep(100);
+  console.error = logError;
   textFromHuman('still there?');
   await sleep(200);
   if (crashed) return 'One failed check stopped the server. Put try and catch around answerNewQuestions().';
