@@ -151,6 +151,9 @@ async function pollUntilClear(
 
     publish(runId, { type: 'message-sent', to, body: CLARIFY_MESSAGE, kind: 'clarify' });
     await sendMessage(to, CLARIFY_MESSAGE);
-    windowStart = new Date();
+    // Start just after the reply we've already read. Twilio rounds to the
+    // second and listInboundSince() looks back one, so starting from "now"
+    // could read the same unclear reply again and ask twice.
+    windowStart = new Date(reply.dateSent.getTime() + 1000);
   }
 }
