@@ -1,78 +1,108 @@
-# 00 — Run the Demo
+# 00: Run the Demo
 
-**~15 minutes, most of it `npm install`. No Twilio account, no model key.**
+| | |
+|---|---|
+| **Time** | About 15 minutes, mostly waiting for the install |
+| **You need** | Node.js. No Twilio account and no model key |
+| **File you change** | None |
 
-## The idea
+## What you'll do
 
-Before you build any of this, see where you're headed — instant gratification
-before the actual work starts. This lesson is entirely: clone it, run one
-command, watch it happen.
+You'll run the finished agent first, so you know where you're headed. Then
+you'll run your own copy, the starter, and see where it gets stuck.
 
-## What you're about to see
+![The agent stops and asks a human before it texts thousands of sleeping people](../images/hero-escalation.png)
 
-![The agent finds real data and stops to ask a human](../images/hero-escalation.png)
+An AI agent is told to text an outage notice to 12,400 customers. It works out
+that about a third of them are asleep right now. Texting them would wake them
+up, so it asks a person first. It sends a text. Nobody answers, so it calls.
 
-*Left: the conversation with a human. Right: the agent's live reasoning. The highlighted row is the moment it decides this one isn't its call to make — and by lesson 04 that text lands on your actual phone.*
+## Step 1: Get the code
 
-An AI agent gets asked to send an outage notice to 12,400 customers. It checks
-what time it is where each of them lives and finds that about a third of them
-are fast asleep — sending now would wake thousands of people in the middle of
-the night — so it stops and asks a human instead of guessing. It texts. The
-human (a scripted stand-in, in this lesson) ignores it. It escalates to a phone
-call. It gets an answer, adapts, finishes the job, and stays reachable
-afterward for follow-up questions.
-
-That's the whole course, end to end, before you've written a line of
-code. Fun part: by lesson 04, that's not a scripted stand-in anymore —
-that's your own phone.
-
-## Your task
-
-**Start the install first — it takes a few minutes and you can read while it
-runs.** Check `node -v` says 22.22.3 or newer (or 24); anything older and
-this stops with a version error.
+Check your Node version first with `node -v`. You need 22.22.3 or newer in
+version 22, 24.15 or newer in version 24, or any version from 26 up.
 
 ```bash
 git clone https://github.com/johnpapa/twilio-agents-on-watch
-cd twilio-agents-on-watch/project
-npm install          # ~2-4 min: this installs the server and the browser app
+cd twilio-agents-on-watch
+npm install
+```
+
+The install takes a few minutes. You only do it once. Run every command in
+this course from this folder.
+
+There are three folders of code:
+
+| Folder | What it is |
+|---|---|
+| `starter/` | **Yours.** Every lesson changes this one project |
+| `solution/` | The finished version. Run it or peek at it, but don't change it |
+| `client/` | The browser app. Both projects use it, and you never change it |
+
+## Step 2: Run the solution
+
+```bash
+npm run solution
+```
+
+Wait for the browser app to build. The first time can take 45 seconds. Then
+open `http://localhost:4200` and click **Run**.
+
+This is practice mode. The agent is real, and the phone is a pretend one.
+
+Watch both sides. The phone is on the left, and what the agent is doing is on
+the right:
+
+1. The agent finds out who is asleep and asks a human by text.
+2. The counter goes up. Nobody answers.
+3. It gives up on the text and calls.
+4. The human says "hold them". The agent texts the people who are awake and
+   holds the rest until morning.
+5. A few seconds later, the human asks a question, and the agent answers.
+
+![A finished run](../images/00-complete.png)
+
+Press **Ctrl-C** in the terminal when you're done.
+
+## Step 3: Run the starter
+
+```bash
 npm run practice
 ```
 
-`npm run practice` starts two things at once — the server and the Angular
-dev server — so the first build takes another 20-45 seconds before anything
-appears. It isn't stuck. When it's ready, open the URL below. Ctrl-C stops
-both.
+Reload `http://localhost:4200` and click **Run** again.
 
-![The app on first load, waiting for a prompt](../images/00-idle.png)
+![The starter texts a human, then stops with an error](../images/00-starter-stuck.png)
 
-*This is the screen you'll get. The prompt is pre-filled; you just hit Run.*
+It asks a human, then stops. It has no idea how to wait for an answer. You'll
+fix that next.
 
-Open `http://localhost:4200`. Type the prompt that's already filled in (or
-write your own — "send the outage notice to everyone affected by the
-incident" is the one this was built around), hit **Run**, and watch both panes:
-the phone-style transcript on the left, the agent's live step-by-step
-reasoning on the right.
+Press **Ctrl-C** to stop it.
 
-## What to notice
+## What just happened
 
-![A finished run: some notified now, the rest held until morning, and still answering questions](../images/00-complete.png)
+- The agent worked out who was asleep from your computer's clock, using a real
+  database with 12,400 made-up customers. Run it at another time and the
+  numbers change a little.
+- No text left your computer. In practice mode the phone is pretend, and the
+  outage notice itself is never really sent, in any mode.
+- The starter is the solution with four gaps in it. Each lesson fills one.
 
-*A completed run. Note the status badge flipping to **Done**, and the last two
-messages — a question asked after the job finished, and a real answer.*
+## If you're stuck
 
-- The right pane shows the agent working out that thousands of the people
-  it's about to text are asleep, and explicitly deciding that's not its call
-  to make.
-- The left pane's "waiting for reply" counter is real time passing, not a
-  progress bar — that's deliberate. Nobody's actually watching the agent.
-- Everything here runs against a real SQLite database with real customers in
-  real time zones, and the asleep/awake split is computed from the actual
-  clock — run it at a different hour and the numbers change. The only things
-  faked in practice mode are the model call and the Twilio calls.
+| What you see | What to do |
+|---|---|
+| `Unsupported engine` during the install | Your Node version is too old. Install the current Node 24 |
+| `Port 4000 is already in use` | Another copy is still running. Press Ctrl-C in that terminal |
+| The page won't load | Give the first build a minute, then reload |
+
+## Hand it to your coding agent
+
+> Follow 00-run-the-demo/README.md. Install, then start the solution and tell
+> me when the page is ready.
+
+You should watch the run yourself.
 
 ## Next
 
-**[01 — Build the Escalation Ladder](../01-build-the-escalation-ladder/)** —
-the pattern behind that "text, wait, call" sequence you just watched,
-built from scratch.
+[01: Build the Escalation Ladder](../01-build-the-escalation-ladder/)

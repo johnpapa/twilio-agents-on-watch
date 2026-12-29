@@ -1,140 +1,184 @@
-# 04 — Stay Reachable After the Call
+# 04: Stay Reachable After the Call
 
-**~20 minutes. No model key needed — everything from lessons 00-03, running
-together.**
+| | |
+|---|---|
+| **Time** | About 20 minutes |
+| **You need** | Lesson 03 done. A model key is optional, at the end |
+| **File you change** | `starter/src/reachable.ts` |
 
-## The idea
+## What you'll build
 
-![After the call, a follow-up question gets a real answer](../images/04-still-listening.png)
+Right now your agent does the job and stops listening. By the end of this
+lesson, you can text it afterward and ask why it did what it did.
 
-*The whole escalation, start to finish — and then the part most demos skip. You text it a question afterwards and it answers, because it's still there.*
+![After the job is done, a question gets an answer](../images/04-still-listening.png)
 
-Every lesson so far has been one channel at a time, mostly through small
-scripts. This lesson is the first time you run the whole thing together —
-and it adds the part that makes this feel less like a demo and more like
-something actually listening: after the call ends, the number stays live.
-Anyone who texts it gets a real answer about what just happened, not a dead
-end.
+## Step 1: Answer each new question
 
-## Setup
+**Change:** `answerNewQuestions()` in `starter/src/reachable.ts`
 
-**Nothing new.** No account, no key, nothing to pay for — everything this
-lesson needs is already in your `.env` from lessons 02 and 03.
+This checks once for new texts and answers them. Find
+`#region Lesson 04, step 1` and replace the `TODO`:
 
-One gotcha: stop the practice-mode server if lesson 00's is still running, or
-`npm start` collides with it on ports 4000 and 4200.
+1. Get the new messages with `listInboundSince(since)`. You wrote that one.
+2. Go through them. If a message's `dateSent` is later than `newest`, save it
+   in `newest`, so the next check starts from there.
+3. If `claimQuestion(msg)` is `false`, skip the message with `continue`.
+4. Otherwise, get an answer with `await answerFollowUp(msg.body)`, and send it
+   to `msg.from` with `sendMessage()`. Call `showQuestion(msg)` before and
+   `showAnswer(msg, answer)` after, so both show up in the browser.
 
-> There's an optional **side quest** at the bottom of this lesson that swaps
-> the last hard-coded decision for a real model. Ignore it for now — the
-> lesson works completely without it, and it's more interesting once you've
-> watched the whole thing run.
+`claimQuestion()` is `false` when a message has been answered already, or when
+it's the "hold them" that your agent is waiting for. Without it, the agent
+would answer the same text twice.
 
-## Your task
+<details>
+<summary>Show the code</summary>
+
+<!-- answer: Lesson 04, step 1 -->
+```ts
+  const messages = await listInboundSince(since);
+
+  for (const msg of messages) {
+    if (msg.dateSent > newest) newest = msg.dateSent;
+    if (!claimQuestion(msg)) continue;
+
+    showQuestion(msg);
+    const answer = await answerFollowUp(msg.body);
+    await sendMessage(msg.from, answer);
+    showAnswer(msg, answer);
+  }
+```
+
+</details>
+
+## Step 2: Keep checking
+
+**Change:** `startReachablePoller()` in the same file
+
+The server calls this once, when it starts. Find `#region Lesson 04, step 2`
+and replace the `TODO`:
+
+1. Use `setInterval()` to call `answerNewQuestions(since)` every
+   `POLL_INTERVAL_MS`.
+2. Save what it returns back into `since`.
+3. Put a `try` and `catch` around it. If the Wi-Fi drops for a moment, one
+   check fails and the next one still runs.
+
+<details>
+<summary>Show the code</summary>
+
+<!-- answer: Lesson 04, step 2 -->
+```ts
+  setInterval(async () => {
+    try {
+      since = await answerNewQuestions(since);
+    } catch (err) {
+      // One failed check must not stop the next one.
+      console.error('[reachable]', err instanceof Error ? err.message : err);
+    }
+  }, POLL_INTERVAL_MS);
+
+  console.log('[reachable] listening for texts');
+```
+
+</details>
+
+## Step 3: Check your code
 
 ```bash
-cd project
+npm run check 4
+```
+
+```
+Lesson 04: Stay Reachable After the Call
+  ✓ Step 1: a new question gets an answer
+  ✓ Step 1: the same question is never answered twice
+  ✓ Step 1: it moves on to newer messages
+  ✓ Step 2: it keeps checking on its own
+
+  Lesson 04 works.
+```
+
+## Step 4: See it work
+
+```bash
 npm start
 ```
 
-Open `http://localhost:4200`, hit Run, and play the whole thing out for
-real: ignore the text, let it ring, answer with "hold them," watch it
-finish. Then — this is the actual point of the lesson, so don't skip it —
-**from your phone, send a new WhatsApp message to the same sandbox number**,
-something like *"why did you hold them instead of just sending?"* You should
-get an answer back within a few seconds, carrying the actual numbers from the
-run you just did — how many it held, which window they were in, what you told
-it to do. That's the moment this whole course has been building toward:
-text something you built out of the blue, hours after it finished, and it
-just answers you.
+Open `http://localhost:4200`, click **Run**, and play the whole thing. Ignore
+the text, take the call, and text back `hold them`.
 
-Right now that reply is assembled from what the run recorded. Add a model key
-— the [side quest](#-side-quest--let-the-model-make-the-call) below — and it's
-written fresh each time, which means it can also handle a question you didn't
-plan for.
+When it says **Done**, text it again:
 
-## What to notice
+> why did you hold them?
 
-Open `project/server/src/reachable.ts`. This is a background loop, separate
-from the request that started your run — it polls for *any* new inbound
-message to the sandbox number, not just an expected reply, and routes each
-one to the agent with the last run's summary as context. `handledSids`
-exists so the same message never gets answered twice if the poller happens
-to see it more than once.
+A few seconds later, you get an answer with the real numbers from your run.
+Leave it running and ask again in an hour. It still answers.
 
-This is the same polling idea from lesson 02's `listInboundSince`, reused
-for a different job: lesson 02 waited for one specific expected reply and
-gave up after a timeout; this waits indefinitely for messages from anyone.
+Now see all of your work in one place:
 
-## ⭐ Side quest — let the model make the call
+```bash
+npm run check
+```
 
-**Optional. Skip it and you've still cleared the lesson**, and the course
-still costs you nothing. Everything above ran without a model key, and a
-**NO MODEL KEY** badge in the app told you so.
+It checks every lesson and should say `4 of 4 lessons done`. Your starter now
+does everything the solution does.
 
-Here's what that badge was actually telling you. Every Twilio part of what
-you just watched was real — the WhatsApp message, the wait, the phone call,
-the follow-up answer with your real numbers in it. But the moment the agent
-decided *"this one isn't mine to make"* wasn't a decision at all. It was an
-`if` statement, in `server/src/agent/no-model.ts`:
+## What just happened
+
+- **It's the same idea as lesson 01, used for a different job.** That loop
+  waited for one answer and gave up. This one never gives up.
+- **The answer comes from what the agent did.** It saved the numbers from your
+  run, so it doesn't have to make anything up.
+
+## Side quest: let a model decide
+
+This one is optional. The course is finished without it.
+
+The **NO MODEL KEY** badge has been telling you something. When your agent
+decided to ask a human, that was an `if` statement, in
+`starter/src/agent/no-model.ts`:
 
 ```ts
 if (slice.asleep > 0) {
-  // ask a human
-}
 ```
 
-That's the one thing a model does differently. Give it a key and nothing in
-the Twilio code changes — same three tools, same escalation — but the agent
-reads the situation and works out on its own that thousands of sleeping
-customers is a judgement call. Nobody wrote that rule.
+With a model key, a model reads the situation and decides for itself to ask.
+It can also answer follow-up questions that nobody planned for. The rest of
+your code stays the same.
 
-**To try it:** get a key from
-[console.anthropic.com](https://console.anthropic.com) → API keys → Create
-key (it starts `sk-ant-`), put it in `.env` as `ANTHROPIC_API_KEY`, and
-restart. The badge disappears. A run costs well under a cent.
+1. Get a key from [console.anthropic.com](https://console.anthropic.com). It
+   starts with `sk-ant-`. New accounts may need credit first, and each run
+   costs a small amount.
+2. Put it in `.env` as `ANTHROPIC_API_KEY`.
+3. Run `npm start` again. The badge is gone.
 
-⚠️ A brand-new Anthropic account starts at a zero balance, and the first
-call fails until you add credit. The error talks about your credit balance
-rather than your code, which reads like a bug in this lesson if you aren't
-expecting it. That's the only reason this is a side quest and not a step:
-finishing a free tutorial shouldn't require a card.
+## Side quest: choose who can text it
 
-## ⭐ Side quest — lock down who can text it
+Also optional. Right now, anyone who has joined your Sandbox can text your
+agent and get an answer. With a model key, that costs you money.
 
-The root README's [Where to go next](../README.md#where-to-go-next) says this
-out loud, along with everything else this course
-knowingly leaves on the table:
-**there's no auth on who can text this number and get an answer.** Anyone
-who's joined the WhatsApp Sandbox can ask it questions and get real replies
-using your API spend.
+Add a list of allowed numbers to `.env`, and skip messages from anyone else in
+`answerNewQuestions()`. There's no answer for this one in `solution/`.
 
-**Also optional**, and also worth doing. Add a simple allowlist to `reachable.ts` — a
-short list of numbers (env var, comma-separated) that are allowed to
-trigger a reply; anyone else's message gets logged and ignored. This is a
-real production concern, not a made-up exercise — you're not done with this
-course until you've thought about who else can talk to the thing you
-built.
+## If you're stuck
 
-## If you handed this lesson to an agent instead
+The finished file is `solution/src/reachable.ts`.
 
-The live "ignore the text, answer the call" moment needs you — an agent can't
-answer a phone call for you. The closing-text verification and the second
-side quest are both agent-shaped: *"After a real run completes, send a follow-up
-WhatsApp message and confirm a relevant reply arrives"* and *"Add a
-comma-separated allowlist env var to `reachable.ts` that only replies to
-listed numbers"* are both concrete enough to hand over.
+## Hand it to your coding agent
 
-## You're done — seriously, nice work
+> Follow 04-stay-reachable-after-the-call/README.md. Change only
+> starter/src/reachable.ts, and write it yourself
+> instead of copying the answer. Leave .env alone. Stop when
+> `npm run check 4` passes. Leave the side quests alone.
 
-`npm run practice` plays the whole thing with no credentials. `npm start` does
-it for real: a text arrives and gets ignored, a phone rings, a voice states
-the problem, a reply comes back, the agent finishes the job — and it's
-still listening afterward. That's the whole course, and it's yours now.
-Text some friends the sandbox number and let them poke at it — that's the
-fun part of building something that talks back.
+Do step 4 yourself. It needs your phone.
 
-Run `npm run status` from `project/` for your scorecard. All five green
-means 🏆 GAME COMPLETE.
+## You're done
 
-Want to see what changes for a real product instead of a demo? →
-**[Where to go next](../README.md#where-to-go-next)**
+You built an agent that knows when to ask, texts a real person, calls when
+nobody answers, and sticks around for questions.
+
+[Where to go next](../README.md#where-to-go-next) covers what a real product
+would need.

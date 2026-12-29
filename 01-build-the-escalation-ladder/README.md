@@ -1,105 +1,147 @@
-# 01 — Build the Escalation Ladder
+# 01: Build the Escalation Ladder
 
-**~20 minutes. No Twilio account, no npm install — plain Node.js.**
+| | |
+|---|---|
+| **Time** | About 20 minutes |
+| **You need** | Lesson 00 done. No accounts |
+| **File you change** | `starter/src/agent/ask-human.ts` |
 
-## The idea
+## What you'll build
 
-![The agent's step stream, ending in the escalation decision](../images/01-steps-escalation.png)
+When you need an answer from someone, you text them. If they don't answer, you
+call. By the end of this lesson, your agent does the same, with a pretend
+phone.
 
-*This is what you're building the logic behind. 12,400 people to notify, about 4,000 of them fast asleep — and a hard stop instead of a guess. No Twilio yet in this lesson; just the pattern.*
+![The agent decides that this one isn't its call to make](../images/01-steps-escalation.png)
 
-Think about what a good assistant does when they hit something above their
-pay grade: they don't guess, and they don't sit on it forever either. They
-ask — first quietly (a text), then more insistently if nobody answers (a
-call) — and they keep the original question in mind the whole time, however
-they finally get an answer.
+The agent already knows when to ask. You'll teach it how to wait, and what to
+do when nobody answers.
 
-That's the whole pattern this lesson builds: **text, wait, escalate to a
-call if ignored, keep waiting, return whatever the human decided.** Every
-later lesson is about making one piece of this real. This lesson is about
-getting the shape of it right first, with nothing that can flake — no
-network, no account, no timing surprises.
+## Step 1: Wait for a reply
 
-## What's here
+**Change:** `pollForReply()` in `starter/src/agent/ask-human.ts`
 
-- `starter/fakeChannel.js` — a stand-in for Twilio. `sendText()`,
-  `checkForReply()`, and `placeCall()`, all fake, all instant. Don't edit
-  this file.
-- `starter/askHuman.js` — the function you're building. Three `TODO`s.
-- `starter/run.js` — runs `askHuman()` against three scripted scenarios.
+A reply can take a second or an hour, and nothing tells your code when it
+lands. So you ask "any reply yet?", rest a moment, and ask again until time
+runs out. That's called polling.
 
-## Your task
+Find the comment `#region Lesson 01, step 1`. Replace the `TODO` and the
+`throw` line below it with a loop that does this:
 
-Open `starter/askHuman.js` and fill in the three `TODO`s. Read the comments
-above each one — they tell you exactly what to build.
+1. Remember the time you started.
+2. Until `timeoutMs` has passed, call `listInboundSince(since, { from })`. It
+   gives you a list of replies.
+3. If the list has something in it, return the first one.
+4. If it's empty, `await sleep(intervalMs)` and go around again.
+5. When time runs out, return `null`.
 
-What you're writing, twice, is a **polling loop**: ask "any reply yet?", wait
-a moment, ask again, and give up after a set time. There's no magic here and
-no framework — it's a `while` loop with a clock. Once before the call goes
-out, once after.
+Try it first. Then compare it with this:
 
-## Verify it
+<details>
+<summary>Show the code</summary>
+
+<!-- answer: Lesson 01, step 1 -->
+```ts
+  const startedAt = Date.now();
+
+  while (Date.now() - startedAt < timeoutMs) {
+    const replies = await listInboundSince(since, { from });
+    if (replies.length > 0) return replies[0];
+    await sleep(intervalMs);
+  }
+
+  return null;
+```
+
+</details>
+
+## Step 2: Climb the ladder
+
+**Change:** `askHuman()` in the same file
+
+You have a `human` who can do three things: `human.text(question)`,
+`human.call(question)` and `human.waitForReply(timeoutMs)`. The last one uses
+the loop you just wrote. It returns what the person said, or `null`.
+
+The question has been texted already, on the first line. Find
+`#region Lesson 01, step 2` and replace the `TODO` and the `throw` line with
+the rest:
+
+1. Wait `TEXT_WAIT_MS` for a reply. If there is one, return it with
+   `via: 'whatsapp'`.
+2. If there isn't, call them with the same question.
+3. Wait again, this time for `CALL_WAIT_MS`. If there's a reply, return it
+   with `via: 'whatsapp-after-call'`.
+4. If there's still nothing, return `SAFE_DEFAULT` with `via: 'timeout'`.
+
+<details>
+<summary>Show the code</summary>
+
+<!-- answer: Lesson 01, step 2 -->
+```ts
+  let reply = await human.waitForReply(TEXT_WAIT_MS);
+  if (reply) return { decision: reply, via: 'whatsapp' };
+
+  await human.call(question);
+
+  reply = await human.waitForReply(CALL_WAIT_MS);
+  if (reply) return { decision: reply, via: 'whatsapp-after-call' };
+
+  return { decision: SAFE_DEFAULT, via: 'timeout' };
+```
+
+</details>
+
+## Step 3: Check your code
 
 ```bash
-cd starter
-node run.js quick-reply   # human replies before the call -- no call happens
-node run.js ignored       # human ignores the text, replies after the call
-node run.js never         # human never replies -- askHuman() should throw
-```
-
-Expected output:
-
-```
---- scenario: quick-reply ---
-[text sent]    "4,000 of these people are asleep right now. Send to everyone now, or hold those until 8am?"
-
-Final decision: "hold them"
+npm run check 1
 ```
 
 ```
---- scenario: ignored ---
-[text sent]    "..."
-[calling...]   "..."
+Lesson 01: Build the Escalation Ladder
+  ✓ Step 1: waiting picks up a reply that arrives late
+  ✓ Step 1: waiting gives up when time runs out
+  ✓ Step 2: a reply to the text means no call
+  ✓ Step 2: no reply means a call, then the answer is used
+  ✓ Step 2: no answer at all means the safe default
 
-Final decision: "hold them"
+  Lesson 01 works.
 ```
 
+A `✗` tells you which step to look at again.
+
+## Step 4: See it work
+
+```bash
+npm run practice
 ```
---- scenario: never ---
-[text sent]    "..."
-[calling...]   "..."
 
-Threw as expected: No human response received after voice escalation.
-```
+Open `http://localhost:4200` and click **Run**. This time your agent texts,
+waits 12 seconds, calls, gets an answer and finishes the job.
 
-If `ignored` doesn't show `[calling...]`, or `never` doesn't throw, you've
-got a bug in the escalation logic, not the fake channel — it's deliberately
-too simple to be the problem.
+Press **Ctrl-C** when it says **Done**.
 
-And one specific trap, because it looks like success: if `ignored` prints
-`[calling...]` and *then* throws, your second wait is being measured from
-when the text went out instead of from when the call went out. The window
-had already run out before the call was even placed. Give the second poll
-its own clock.
+## What just happened
 
-All three passing means you just built the exact pattern the real agent
-uses, with none of the parts that could get in the way of understanding it.
-Nice.
+- **Silence isn't an answer.** Your agent can't tell "still thinking" from
+  "never saw it", so it tries another way to reach the person.
+- **It has a safe default.** If nobody ever answers, it sends the notice to
+  the people who are awake and holds the rest until morning. Waking 4,000
+  people can't be undone. Waiting until 8am can.
+- **Your code doesn't know the phone is pretend.** You'll swap in a real one
+  next, and this file won't change.
 
-Stuck? `solution/` has a working version. Diff it against yours rather than
-just reading it.
+## If you're stuck
 
-## If you handed this lesson to an agent instead
+The finished file is `solution/src/agent/ask-human.ts`.
 
-The task is scoped tightly on purpose: "fill in these three TODOs in this
-file, verify with these three commands, expect this output." That's exactly
-the shape a coding agent handles well — concrete, bounded, verifiable. If
-you're running this with Claude Code or another coding agent, this lesson
-is a reasonable one to just hand over and watch: *"Fill in the three TODOs
-in `starter/askHuman.js`, then run all three scenarios in `starter/run.js`
-and confirm the output matches what's described in this lesson's README."*
+## Hand it to your coding agent
+
+> Follow 01-build-the-escalation-ladder/README.md. Change only
+> starter/src/agent/ask-human.ts, and write it yourself instead of copying
+> the answer. Stop when `npm run check 1` passes, then explain the loop to me.
 
 ## Next
 
-**[02 — Send and Receive Real Texts](../02-send-and-receive-real-texts/)** —
-same pattern, real Twilio, a real message on your real phone.
+[02: Send and Receive Real Texts](../02-send-and-receive-real-texts/)
