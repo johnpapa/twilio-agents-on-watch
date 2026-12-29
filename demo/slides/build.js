@@ -950,7 +950,7 @@ async function buildClosingSlides(hasQr) {
     fontFace: H, fontSize: 13, bold: true, color: GREEN,
     charSpacing: 1.4, margin: 0, isTextBox: true,
   });
-  s.addText('Five lessons. Ninety minutes. Zero to a real phone call.', {
+  s.addText('Five lessons. About 100 minutes. Zero to a real phone call.', {
     x: M + 0.5, y: 4.53, w: textW - 1.0, h: 0.5,
     fontFace: H, fontSize: 20, bold: true, color: WHITE, margin: 0, isTextBox: true,
   });
@@ -967,7 +967,7 @@ async function buildClosingSlides(hasQr) {
   s.addNotes(
     '[4:56-5:12]\n\n' +
     '"Build this yourself — there\'s a free course: five ' +
-    'lessons, ninety minutes, zero to a real call, ' +
+    'lessons, about a hundred minutes, zero to a real call, ' +
     'same developer kit I mentioned earlier, same Twilio Skills and MCP server.\n\n' +
     'Nobody was watching the agent... now it comes and finds you. Thank you."\n\n' +
     'END HERE',

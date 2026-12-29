@@ -77,6 +77,14 @@ You'll get a confirmation reply.
 > **This is the one step that silently expires.** The join lapses after 72
 > hours of quiet, and when it does, messages just never arrive — no error.
 > Redo it the morning of the demo. `npm run preflight` (below) tells you.
+> The agent can only send its own words for 24 hours after your phone last
+> texted that number, and rejoining restarts that clock too.
+
+> **Use Twilio's older (legacy) Console for this step.** Twilio's docs say the
+> [Sandbox](https://www.twilio.com/docs/whatsapp/sandbox) isn't in the new one,
+> where [trial accounts](https://www.twilio.com/docs/usage/tutorials/how-to-use-your-free-trial-account)
+> can only send ready-made messages. If preflight fails with an error about
+> templates or content, your account has that limit.
 
 ### 6. An Anthropic API key
 
