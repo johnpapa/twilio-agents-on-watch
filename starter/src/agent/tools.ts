@@ -4,7 +4,7 @@ import { inspectAudience, sendNotice, type AudienceSlice } from '../db.js';
 import { sendMessage, PRESENTER_NUMBER } from '../phone.js';
 import { publish } from '../sse.js';
 import { beat } from '../practice/pace.js';
-import { askHuman as climbTheLadder } from './ask-human.js';
+import { askHuman as climbTheLadder, SAFE_DEFAULT } from './ask-human.js';
 import { connectToHuman } from './human.js';
 import { classifyDecision, wantsToCancel, wantsToHold } from './decision.js';
 import { setLastRunSummary } from './context.js';
@@ -33,6 +33,9 @@ export function buildTools(runId: string, ctx: RunContext) {
   // verbatim rather than paraphrasing -- classifyDecision()'s own read of a
   // reworded string could disagree with what actually happened.
   let askHumanOutcome: 'clear' | 'unclear' | 'no-reply' | null = null;
+  // The human's own words. sendTheNotice acts on these, not on the model's
+  // copy of them, so a model that misquotes a "hold" can't wake anyone.
+  let humanDecision: string | null = null;
 
   const checkAudience = tool({
     description:
@@ -82,6 +85,8 @@ export function buildTools(runId: string, ctx: RunContext) {
 
       const answer = await climbTheLadder(question, connectToHuman(runId));
 
+      humanDecision = answer.decision;
+
       // Nobody answered on either channel. askHuman() already picked the safe
       // default; this only makes sure the human's phone and the screen say so
       // honestly, instead of implying they replied.
@@ -101,9 +106,14 @@ export function buildTools(runId: string, ctx: RunContext) {
     inputSchema: z.object({
       decision: z.string().describe('The human decision, e.g. "hold them", "send all", or "cancel".'),
     }),
-    execute: async ({ decision }) => {
+    execute: async ({ decision: fromModel }) => {
       const slice = ctx.audience;
       if (!slice) throw new Error('sendTheNotice called before checkAudience.');
+
+      const decision = askHumanCalled ? (humanDecision ?? SAFE_DEFAULT) : fromModel;
+      if (!askHumanCalled && slice.asleep > 0 && !wantsToCancel(decision)) {
+        throw new Error('People are asleep, so this is not yours to decide. Call askHuman first.');
+      }
 
       const step = async (message: string) => {
         publish(runId, { type: 'step', tool: 'sendTheNotice', message });
@@ -120,7 +130,7 @@ export function buildTools(runId: string, ctx: RunContext) {
       // re-classifying `decision` here, since that text passed through the
       // model on its way from askHuman and nothing guarantees it survived
       // verbatim.
-      const outcome: 'clear' | 'unclear' | 'no-reply' = askHumanCalled ? (askHumanOutcome ?? 'unclear') : 'clear';
+      const outcome: 'clear' | 'unclear' | 'no-reply' = askHumanCalled ? (askHumanOutcome ?? 'no-reply') : 'clear';
       // Re-classified straight from `decision`, same as `hold` below: an
       // unclear reply or genuine silence can never classify as 'cancel' (see
       // CANCEL_WORDS), so this can't become the silent default the way
@@ -190,7 +200,12 @@ export function buildTools(runId: string, ctx: RunContext) {
         }
 
         publish(runId, { type: 'message-sent', to, body: confirmBody, kind: 'confirmation' });
-        await sendMessage(to, confirmBody);
+        try {
+          await sendMessage(to, confirmBody);
+        } catch (err) {
+          // The notice has already gone out, so say so instead of failing the run.
+          await step(`couldn't text the confirmation: ${err instanceof Error ? err.message : err}`);
+        }
       }
 
       // Cleared here, not in askHuman, so the stay-reachable poller can't

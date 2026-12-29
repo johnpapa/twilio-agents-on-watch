@@ -29,27 +29,32 @@ let stage: 'new' | 'asked' | 'decided' | 'asked-question' = 'new';
 let nextId = 1;
 
 /** What the agent sent, for the lesson checks to look at. */
-export const sent: { kind: 'text' | 'call'; body: string }[] = [];
+export const sent: { kind: 'text' | 'call'; to: string; body: string }[] = [];
+
+/** How many times the agent has looked for texts, and whether the next look fails. For the checks too. */
+export const inboxChecks = { count: 0, failNext: false };
 
 export function resetFakePhone(change: Partial<Behavior> = {}): void {
   behavior = { ...USUAL, ...change };
   inbox = [];
   sent.length = 0;
+  inboxChecks.count = 0;
+  inboxChecks.failNext = false;
   stage = 'new';
 }
 
 /** Future-dated: a text sits in the inbox but can't be seen until its time comes. */
-export function textFromHuman(body: string, delayMs = 0): void {
+export function textFromHuman(body: string, delayMs = 0, from = FAKE_NUMBER): void {
   inbox.push({
     sid: `practice-in-${nextId++}`,
-    from: FAKE_NUMBER,
+    from,
     body,
     dateSent: new Date(Date.now() + delayMs),
   });
 }
 
-export async function sendMessage(_to: string, body: string): Promise<string> {
-  sent.push({ kind: 'text', body });
+export async function sendMessage(to: string, body: string): Promise<string> {
+  sent.push({ kind: 'text', to, body });
   if (stage === 'new') {
     stage = 'asked';
     if (behavior.answersTextAfter !== null) {
@@ -64,8 +69,8 @@ export async function sendMessage(_to: string, body: string): Promise<string> {
   return `practice-out-${nextId++}`;
 }
 
-export async function placeEscalationCall(_to: string, question: string): Promise<string> {
-  sent.push({ kind: 'call', body: question });
+export async function placeEscalationCall(to: string, question: string): Promise<string> {
+  sent.push({ kind: 'call', to, body: question });
   if (behavior.answersCallAfter !== null) {
     stage = 'decided';
     textFromHuman(DECISION, behavior.answersCallAfter);
@@ -77,6 +82,14 @@ export async function listInboundSince(
   since: Date,
   opts: { from?: string } = {},
 ): Promise<InboundMessage[]> {
+  inboxChecks.count++;
+  // Looking takes a moment, as it does with Twilio. Otherwise a loop that
+  // forgets to rest would freeze the whole server.
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  if (inboxChecks.failNext) {
+    inboxChecks.failNext = false;
+    throw new Error('A pretend network failure');
+  }
   const now = new Date();
   return inbox.filter(
     (m) => m.dateSent >= since && m.dateSent <= now && (!opts.from || m.from === opts.from),

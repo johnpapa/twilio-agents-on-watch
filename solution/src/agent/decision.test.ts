@@ -61,6 +61,52 @@ const classifyCases: [string, 'send' | 'hold' | 'cancel' | 'unclear'][] = [
   // but the meaning is don't. CANCEL_WORDS has to win here, not SEND_WORDS.
   ["don't send it, hold off instead", 'cancel'],
 
+  // Phone keyboards type a curly apostrophe, which has to mean the same thing.
+  ['don’t send it', 'cancel'],
+  ['don’t wake them', 'hold'],
+  ['don’t hold them, send now', 'send'],
+  ['never send them', 'cancel'],
+
+  // Anything short of a plain yes must not wake 4,000 people. Asking again
+  // costs a text.
+  ["can't talk now, who is this?", 'unclear'],
+  ['not now', 'unclear'],
+  ["don't do it", 'unclear'],
+  ["don't text everyone", 'unclear'],
+  ['let everyone sleep', 'hold'],
+  ["please don't go ahead", 'unclear'],
+  ['is everyone ok?', 'unclear'],
+  ['send all?', 'unclear'],
+  ["I'm in a meeting now", 'unclear'],
+  ['all good', 'unclear'],
+  ['I have to go', 'unclear'],
+  ['no one should get it now', 'unclear'],
+  ["don't wait for me", 'unclear'],
+  ["don't cancel", 'unclear'],
+  ['(a message with no words)', 'unclear'],
+
+  ['send it tomorrow', 'unclear'],
+  ['send it at 8', 'unclear'],
+  ['send all except asleep', 'unclear'],
+  ["if you send it now you're fired", 'unclear'],
+  ['why would you send all of them', 'unclear'],
+  ['let me do it', 'unclear'],
+
+  // Still a plain yes.
+  ['send em', 'send'],
+  ['send to everyone', 'send'],
+  ['Send all 👍', 'send'],
+  ['yes, send', 'send'],
+  ['yes send all please', 'send'],
+  ['Send All!', 'send'],
+  ['everyone', 'send'],
+  ['all of them', 'send'],
+  ['go', 'send'],
+  ['now', 'send'],
+  ['no, send all', 'send'],
+  ['text everyone now', 'send'],
+  ['no problem, go ahead', 'send'],
+
   // Genuinely unclear -- neither list matches, or both do.
   ['ok', 'unclear'],
   ['yes', 'unclear'],
@@ -72,7 +118,7 @@ const classifyCases: [string, 'send' | 'hold' | 'cancel' | 'unclear'][] = [
   // The no-reply fallback's own generated text has to round-trip as
   // something wantsToHold() reads as hold -- confirms that text was chosen
   // deliberately, not by accident.
-  ['no response after the call — holding everyone until morning by default', 'unclear'],
+  ['no response after the call — holding everyone until morning by default', 'hold'],
 ];
 
 let failed = 0;

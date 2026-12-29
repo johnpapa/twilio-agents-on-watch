@@ -8,7 +8,7 @@ node_modules/
 # Server data
 starter/data/
 solution/data/
-.lesson-test/
+.lesson-test*/
 
 # Angular client
 client/dist/

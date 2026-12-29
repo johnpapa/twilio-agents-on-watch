@@ -1,0 +1,2 @@
+# Same line endings everywhere, so the checks work on Windows too.
+* text=auto eol=lf

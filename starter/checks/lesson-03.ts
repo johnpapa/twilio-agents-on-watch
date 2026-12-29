@@ -1,4 +1,5 @@
 import { check, finish, same } from './checker.js';
+import { xmlProblem } from './xml.js';
 
 // No phone rings. A stand-in for Twilio's client records what your code asks for.
 process.env.TWILIO_VOICE_NUMBER = '+15550100199';
@@ -22,13 +23,14 @@ const place = async (question: string) => {
   created = undefined;
   const sid = await placeEscalationCall(YOU, question);
   if (!created) throw new Error('client.calls.create() was never called.');
-  return { sid, twiml: String((created as Record<string, unknown>).twiml ?? '') };
+  return { sid, twiml: String((created as Record<string, unknown>).twiml ?? '').trim() };
 };
 
 await check('Step 1: the voice says the question', async () => {
   const { twiml } = await place('Send now, or hold?');
-  if (!/^<Response>[\s\S]*<\/Response>$/.test(twiml)) return 'The TwiML should start with <Response> and end with </Response>.';
+  if (!/^(<\?xml[^>]*\?>\s*)?<Response>[\s\S]*<\/Response>$/.test(twiml)) return 'The TwiML should start with <Response> and end with </Response>.';
   if (!/<Say[^>]*>[\s\S]*Send now, or hold\?[\s\S]*<\/Say>/.test(twiml)) return 'Put ${spoken} inside a <Say>.';
+  return xmlProblem(twiml);
 });
 
 await check('Step 1: a question with symbols in it is safe to say', async () => {

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 /**
  * A tiny checklist printer for the lesson checks. Each lesson-NN.ts runs your
  * code and says what works and what doesn't. You don't need to edit these.
@@ -27,7 +29,7 @@ export function finish(lesson: string): never {
 }
 
 export function same(got: unknown, want: unknown, what: string): string | void {
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
+  if (!isDeepStrictEqual(got, want)) {
     return `${what} should be ${JSON.stringify(want)}, but it was ${JSON.stringify(got)}.`;
   }
 }

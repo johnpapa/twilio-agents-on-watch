@@ -46,7 +46,8 @@ voice, add `voice="${VOICE}"` to each `<Say>`.
 
 </details>
 
-Change the words if you like. It's your agent.
+Change the words if you like. It's your agent. Write "and" instead of `&`, which
+means something else in XML.
 
 ## Step 2: Place the call
 

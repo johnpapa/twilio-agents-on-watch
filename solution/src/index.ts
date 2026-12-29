@@ -17,6 +17,8 @@ const PORT = Number(process.env.PORT ?? 4000);
 initDb();
 console.log(`[db] seeded fresh demo db${PRACTICE ? ' (practice mode)' : ''}`);
 
+let latestRunId = '';
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -40,6 +42,7 @@ app.post('/api/run', (req, res) => {
   console.log('[db] reseeded for new run');
 
   const runId = randomUUID();
+  latestRunId = runId;
   setActiveRunId(runId);
   // A run that failed partway may have left this set.
   setAwaitingDecisionFrom(null);
@@ -50,6 +53,9 @@ app.post('/api/run', (req, res) => {
   const runner = hasModelKey() ? runAgent(runId, prompt) : runWithoutModel(runId, prompt);
   runner.catch((err) => {
     console.error(`[run ${runId}] failed:`, err instanceof Error ? err.message : err);
+    // Stop holding their texts for a decision this run will never use. A newer
+    // run may have started and be waiting for its own.
+    if (runId === latestRunId) setAwaitingDecisionFrom(null);
   });
 
   res.json({ runId, mock: PRACTICE, noModel: !PRACTICE && !hasModelKey() });

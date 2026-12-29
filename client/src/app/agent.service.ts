@@ -99,6 +99,8 @@ export class AgentService {
 
     for (const type of EVENT_TYPES) {
       source.addEventListener(type, (evt) => {
+        // A dropped connection also arrives as 'error', with nothing in it.
+        if (!(evt as MessageEvent).data) return;
         const data = JSON.parse((evt as MessageEvent).data) as StepEvent;
         this.handle(data);
       });

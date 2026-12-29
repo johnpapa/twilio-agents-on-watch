@@ -5,7 +5,7 @@
 // answers in the lesson READMEs are filled in from the same blocks.
 //
 // `--check` changes nothing and fails if the two have drifted. CI runs that.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { regions, root, withRegions } from './lessons.mjs';
 
@@ -14,7 +14,7 @@ const solution = join(root, 'solution');
 const starter = join(root, 'starter');
 
 // Each project's own, never compared.
-const OWN = [/^README\.md$/, /^package\.json$/, /^data\//, /^node_modules\//];
+const OWN = [/^README\.md$/, /^package\.json$/, /^data\//, /^node_modules\//, /^\.env/, /(^|\/)\.DS_Store$/];
 // Finished extras that learners don't need in front of them.
 const SOLUTION_ONLY = [/^src\/hooks\//, /^src\/voice-check\.ts$/, /\.test\.ts$/];
 
@@ -30,9 +30,11 @@ for (const file of files(solution)) {
   const current = existsSync(target) ? readFileSync(target, 'utf8') : null;
   const todos = new Map(regions(current ?? '').map((r) => [r.label, r.body]));
 
+  let missing = false;
   const next = withRegions(source, ({ label, body }) => {
     const todo = todos.get(label);
     if (todo === undefined) {
+      missing = true;
       problems.push(`starter/${file} has no TODO block for "${label}". Add one by hand.`);
       return body;
     }
@@ -40,6 +42,8 @@ for (const file of files(solution)) {
     return todo;
   });
 
+  // Writing it now would put the answer where the TODO should be.
+  if (missing && current !== null) continue;
   if (next === current) continue;
   if (checkOnly) {
     problems.push(`starter/${file} is out of step with solution/${file}.`);
@@ -52,12 +56,8 @@ for (const file of files(solution)) {
 
 for (const file of files(starter)) {
   if (wanted.has(file)) continue;
-  if (checkOnly) {
-    problems.push(`starter/${file} isn't in solution/.`);
-  } else {
-    rmSync(join(starter, file));
-    console.log(`removed starter/${file}`);
-  }
+  // It may be somebody's notes, so this never deletes it.
+  problems.push(`starter/${file} isn't in solution/. Delete it by hand if nobody needs it.`);
 }
 
 // "<!-- answer: Lesson 01, step 1 -->" in a README is followed by a code

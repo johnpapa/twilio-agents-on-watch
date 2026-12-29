@@ -20,7 +20,7 @@
     "check": "node tools/check.mjs",
     "preflight": "npm run preflight -w starter",
     "sync-starter": "node tools/sync-starter.mjs",
-    "test": "npm test -w solution && node tools/sync-starter.mjs --check && node tools/test-lessons.mjs",
+    "test": "npm test -w solution && node tools/sync-starter.mjs --check && node tools/test-lessons.mjs && node tools/test-checks.mjs",
     "typecheck": "npm run typecheck -w solution && npm run typecheck -w starter",
     "build": "npm run build --prefix client",
     "e2e": "npm run e2e --prefix client"
