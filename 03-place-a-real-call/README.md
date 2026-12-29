@@ -27,7 +27,8 @@ the words to speak.
 Find `#region Lesson 03, step 1`. Replace the `TODO` and the empty `twiml`
 with a `<Response>` that says who is calling, asks the question, and tells the
 person to answer by text. For the question, use `${spoken}`. It's the question,
-cleaned up so that it's safe to put in XML and easy to say out loud.
+cleaned up so that it's safe to put in XML and easy to say out loud. To pick the
+voice, add `voice="${VOICE}"` to each `<Say>`.
 
 <details>
 <summary>Show the code</summary>
