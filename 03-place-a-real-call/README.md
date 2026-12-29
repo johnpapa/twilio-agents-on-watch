@@ -1,121 +1,145 @@
-# 03 — Place a Real Call
+# 03: Place a Real Call
 
-### 👑 Boss level
+| | |
+|---|---|
+| **Time** | About 15 minutes |
+| **You need** | Lesson 02 done. Nothing new to set up |
+| **File you change** | `starter/src/twilio/voice.ts` |
 
-**~10 minutes. No setup — you claimed everything in lesson 02.**
+## What you'll build
 
-## The idea
+This is the boss level. You ignore the text, and your phone rings. A voice
+reads you a question that your code wrote.
 
-![The text goes unanswered, so the agent escalates to a phone call](../images/03-calling.png)
+![The text goes unanswered, so the agent calls](../images/03-calling.png)
 
-*The best fifteen seconds in the whole course: the text gets no reply, and your pocket starts buzzing. A voice you didn't record reads out a question your code wrote.*
+Your texts go over WhatsApp, on the internet. This call goes over the phone
+network. If one can't reach you, the other might.
 
-A text that gets no reply tells you almost nothing — the agent can't tell
-"still thinking" apart from "never saw it." So it tries a different channel.
-Not a louder one; a different one, on a different network, that says the
-problem out loud instead of waiting to be read.
+## Step 1: Write what the voice says
 
-This is the best lesson: your phone actually rings, and a genuinely
-good-sounding voice actually speaks the question. Code you wrote made your
-pocket buzz. Small thrill, every time.
+**Change:** `placeEscalationCall()` in `starter/src/twilio/voice.ts`
 
-## Setup
+You tell Twilio what to do on a call with TwiML, which is a bit of XML. For
+this call you need two tags: `<Response>` around everything, and `<Say>` around
+the words to speak.
 
-None. You claimed the number and put it in `.env` as `TWILIO_VOICE_NUMBER`
-back in lesson 02, so this lesson is code from the first line. (If you skipped
-that step, it's step 4 of lesson 02 — go and grab it now.)
+Find `#region Lesson 03, step 1`. Replace the `TODO` and the empty `twiml`
+with a `<Response>` that says who is calling, asks the question, and tells the
+person to answer by text. For the question, use `${spoken}`. It's the question,
+cleaned up so that it's safe to put in XML and easy to say out loud. To pick the
+voice, add `voice="${VOICE}"` to each `<Say>`.
 
-One thing worth knowing before you run anything: **Twilio trial accounts can
-only call numbers you've verified.** The number you verified when you signed
-up is already good, so if `PRESENTER_PHONE_NUMBER` is that number you're
-fine. If it isn't, the call fails with an unverified-caller-ID error — add it
-under Console → Phone Numbers → Verified Caller IDs. This can't bite you
-earlier, because joining the WhatsApp Sandbox in lesson 02 doesn't care about
-caller-ID verification at all.
+<details>
+<summary>Show the code</summary>
 
-**Why two numbers?** Because these are two different networks. Your texts go
-over WhatsApp — that's the internet. This call goes over the phone network,
-the same one a call from your mum uses. Twilio *does* offer WhatsApp voice
-calling, but it needs a business-verified sender and the recipient's advance
-permission, and it can't reach ordinary phone numbers at all. Two channels on
-two networks is the whole point of the escalation: if one doesn't reach a
-human, the other one might.
-
-## Your task
-
-Create `project/server/src/scripts/hello-call.ts`:
-
+<!-- answer: Lesson 03, step 1 -->
 ```ts
-import '../env.js';
-import { placeEscalationCall } from '../twilio/voice.js';
-import { PRESENTER_NUMBER } from '../twilio/client.js';
-
-const sid = await placeEscalationCall(
-  PRESENTER_NUMBER(),
-  'This is a test call from a script you wrote yourself.',
-);
-console.log(`Call placed, sid=${sid}. Pick up.`);
+  // The half-second gap is an inline <break>, not a <Pause>: <Pause> only
+  // takes whole seconds, and the call already has enough natural delay.
+  const twiml = `
+<Response>
+  <Say voice="${VOICE}">Hi, this is the agent that just texted you. I didn't hear back, so I'm calling instead.<break time="500ms"/>${spoken}</Say>
+  <Say voice="${VOICE}">Please reply by text with your decision. I'm listening.</Say>
+</Response>`.trim();
 ```
 
-Run it from `project/server`:
+</details>
+
+Change the words if you like. It's your agent. Write "and" instead of `&`, which
+means something else in XML.
+
+## Step 2: Place the call
+
+**Change:** the same function, a few lines down
+
+Find `#region Lesson 03, step 2` and replace the `TODO` and the `throw` line:
+
+1. Get Twilio's client with `getTwilioClient()`.
+2. Call `client.calls.create()` with `to`, `from` and `twiml`. The `from`
+   number is `TWILIO_NUMBER()`. There's no `whatsapp:` here, because this is an
+   ordinary phone call.
+3. Return the call's `sid`.
+
+<details>
+<summary>Show the code</summary>
+
+<!-- answer: Lesson 03, step 2 -->
+```ts
+  const client = getTwilioClient();
+  const call = await client.calls.create({
+    to,
+    from: TWILIO_NUMBER(),
+    twiml,
+  });
+  return call.sid;
+```
+
+</details>
+
+## Step 3: Check your code
 
 ```bash
-npx tsx src/scripts/hello-call.ts
+npm run check 3
 ```
 
-Your phone should ring within a few seconds.
+No phone rings yet. This looks at what your code asks Twilio to do.
 
-## What to notice
+```
+Lesson 03: Place a Real Call
+  ✓ Step 1: the voice says the question
+  ✓ Step 1: a question with symbols in it is safe to say
+  ✓ Step 2: the call goes from your Twilio number to your phone
+  ✓ Step 2: placeEscalationCall() returns the call sid
 
-Open `project/server/src/twilio/voice.ts`. The whole call is one API call —
-`client.calls.create({ to, from, twiml })` — with the spoken script handed
-in directly as inline XML (TwiML), not a URL to a page that generates it.
-That's deliberate: nothing to host, nothing that needs a public server just
-to say a sentence out loud.
+  Lesson 03 works.
+```
 
-Read the comment above `placeEscalationCall()`. It's not just a note about
-character limits — it's there because Twilio's own guidance for outbound
-calls is explicit: confirm intent before calling, and respect the
-recipient's local time — calls are only permitted between 8am and 9pm where
-they are, not where you are. This demo calls one pre-confirmed
-number (you), so that's fine here. It would not be fine in anything that
-calls people who didn't sign up for it — that's a real product requirement,
-not a nice-to-have, and it's worth internalizing now rather than after
-you've shipped something that ignores it.
+## Step 4: See it work
 
-**Two gotchas if you customize the voice or the words it says**, both found
-the hard way, not guessed:
+```bash
+npm start
+```
 
-- **An invalid voice name doesn't error — it silently falls back to a
-  default.** Not every voice persona name exists for every locale (Google's
-  Chirp3-HD voices in particular: `Kore`/`Leda`/`Zephyr` are the `en-US`
-  female options, `Charon`/`Fenrir`/`Orus`/`Puck` the male ones — mixing in
-  a persona from a different locale looks like a typo Twilio should catch,
-  but doesn't). If you change `VOICE` and the sound doesn't change, that's
-  the tell — check the exact name against Twilio's
-  [Text-to-Speech voice list](https://www.twilio.com/docs/voice/twiml/say/text-speech).
-- **Don't hand `<Say>` a number formatted with `.toLocaleString()`.** `4136`
-  becomes the string `"4,136"` for on-screen display, but spoken aloud the
-  comma reads as a clause break — you get "four" *(pause)* "one hundred
-  thirty-six," with "thousand" silently dropped, not "four thousand one
-  hundred thirty-six." Pass the plain number to anything that gets spoken;
-  save the formatted version for what's only ever displayed.
+Open `http://localhost:4200` and click **Run**. When the text arrives, **don't
+answer it**. After 20 seconds, your phone rings. A trial account plays a short
+Twilio message first, then your words.
 
-## Verify it
+After the call, text back `hold them`. You have 90 seconds. The agent finishes
+the job.
 
-Your phone rang and a voice read out your sentence. That's it — both
-channels are real now, and lesson 04 is where they finally run together.
-(No need to re-run lesson 02's script; you watched it work ten minutes ago.)
+Press **Ctrl-C** when it says **Done**.
 
-## If you handed this lesson to an agent instead
+## What just happened
 
-All of it is agent-shaped now that the Console work is behind you —
-*"Create `hello-call.ts` per this lesson, run it, and confirm the call sid
-is returned."* An agent can't confirm the phone actually rang, though;
-that part's still on you, and it's the good part.
+- **The whole call is one request.** You sent the words along with it, so
+  there's no web page to host.
+- **You answered a call with a text.** The agent was still checking for texts,
+  using your loop from lesson 01.
+- **You can call yourself any time, but not other people.** Twilio's guidance
+  is to call only between 8am and 9pm where the other person lives, and only
+  people who agreed to it. This app doesn't check either one. A real product
+  has to.
+
+## If you're stuck
+
+The finished file is `solution/src/twilio/voice.ts`.
+
+| What you see | What to do |
+|---|---|
+| An error about an unverified number, or a `from` number that isn't assigned | A trial account can only call from the number on the **Try out Voice** page, to the phone you signed up with. Check both in `.env` |
+| `Missing required env var TWILIO_VOICE_NUMBER` | Go back to lesson 02, step 1 |
+| You changed the voice and it sounds the same | Twilio doesn't complain about a voice name it doesn't know. Check it against [Twilio's list](https://www.twilio.com/docs/voice/twiml/say/text-speech) |
+
+## Hand it to your coding agent
+
+> Follow 03-place-a-real-call/README.md. Change only
+> starter/src/twilio/voice.ts, and write it yourself
+> instead of copying the answer. Leave .env alone. Stop when
+> `npm run check 3` passes.
+
+Do step 4 yourself. Your phone rings, and that's the best part.
 
 ## Next
 
-**[04 — Stay Reachable After the Call](../04-stay-reachable-after-the-call/)**
-— the part that makes this feel less like a script and more like something
-that's actually listening.
+[04: Stay Reachable After the Call](../04-stay-reachable-after-the-call/)
