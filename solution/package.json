@@ -11,6 +11,7 @@
     "start": "tsx src/index.ts",
     "practice": "cross-env MOCK=1 TEXT_REPLY_TIMEOUT_MS=12000 tsx src/index.ts",
     "preflight": "tsx src/preflight.ts",
+    "voice-check": "tsx src/voice-check.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx src/agent/decision.test.ts && tsx src/agent/human.test.ts && tsx src/agent/run.test.ts && tsx src/hooks/ask-human-hook.test.ts"
   },

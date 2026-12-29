@@ -1,0 +1,12 @@
+{
+  "name": "twilio-demo-slides",
+  "private": true,
+  "description": "Builds the talk deck. Separate from the app so the demo's install stays small.",
+  "scripts": {
+    "build": "node build.js && python3 transitions.py"
+  },
+  "dependencies": {
+    "pptxgenjs": "^4.0.1",
+    "qrcode": "^1.5.4"
+  }
+}

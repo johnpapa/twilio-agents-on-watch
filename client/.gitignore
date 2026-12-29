@@ -50,3 +50,6 @@ Thumbs.db
 
 # Screenshot capture scratch (playwright.shots.config.ts)
 .shots-tmp/
+
+# Backup video scratch (playwright.record.config.ts)
+recordings/

@@ -61,6 +61,7 @@ check to run, what you should see, and a prompt to hand it to a coding agent.
 | `solution/` | The finished version. Run it any time, but don't change it |
 | `client/` | The browser app both of them use |
 | `00-…` to `04-…` | The lessons |
+| [`demo/`](./demo/) | The live talk that goes with the course: slides, setup steps and a backup video |
 
 ## Commands
 
