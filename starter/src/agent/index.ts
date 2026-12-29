@@ -3,6 +3,7 @@ import { anthropic } from '@ai-sdk/anthropic';
 import { buildTools, type RunContext } from './tools.js';
 import { publish } from '../sse.js';
 import { getLastRunSummary } from './context.js';
+import { SAFE_DEFAULT } from './ask-human.js';
 import { PRACTICE } from '../practice/pace.js';
 
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5';
@@ -76,6 +77,12 @@ function templatedFollowUp(): string {
   if (!s) return "I haven't sent anything yet, so there's nothing to explain.";
   if (s.canceled) {
     return `You said "${s.decision}", so I didn't send anything — the notice was canceled.`;
+  }
+  if (s.decision === SAFE_DEFAULT) {
+    return (
+      `Nobody answered my text or my call, so I picked the safe choice. I sent to the ${s.sentNow.toLocaleString()} ` +
+      `who were awake and held the ${s.scheduled.toLocaleString()} who were asleep until 8am their time.`
+    );
   }
   if (!s.heldUntilMorning) {
     return `You said "${s.decision}", so all ${s.total.toLocaleString()} of them got it straight away.`;

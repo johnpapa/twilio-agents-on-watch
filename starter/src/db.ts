@@ -24,7 +24,7 @@ export const QUIET_END_HOUR = 7;
  * local time from the clock, and because every offset is represented, the
  * same eight of them are always inside the quiet window. The count moves a
  * little with rounding but never collapses to zero -- so this works at 9am,
- * at midnight, and on stage.
+ * and at midnight.
  */
 const OFFSETS = Array.from({ length: 24 }, (_, i) => i - 11); // -11 … +12
 
@@ -158,7 +158,7 @@ export interface SendResult {
  * Records the notification against every affected customer. Sending is
  * simulated -- this writes real rows to the real local database, but no
  * message actually leaves the machine. The only genuine Twilio traffic in
- * this demo is the escalation to the presenter.
+ * this app is the escalation to you.
  */
 export function sendNotice(
   holdUntilMorning: boolean,

@@ -24,7 +24,7 @@ export function setActiveRunId(runId: string | null) {
  * twice: once to continue the run, and once here as if it were an unrelated
  * question. The run hasn't finished at that point, so the answer came back
  * from an empty summary -- the agent would text "you haven't run the demo
- * yet" seconds after you told it what to do, live, on stage.
+ * yet" seconds after you told it what to do.
  */
 export function setAwaitingDecisionFrom(number: string | null) {
   awaitingDecisionFrom = number;

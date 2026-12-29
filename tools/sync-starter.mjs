@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Keeps starter/ in step with solution/. Edit solution/, then run
 // `npm run sync-starter`. Every file is copied across except the inside of
-// the "#region Lesson ..." blocks, where the starter keeps its own TODOs.
+// the "#region Lesson ..." blocks, where the starter keeps its own TODOs. The
+// answers in the lesson READMEs are filled in from the same blocks.
 //
 // `--check` changes nothing and fails if the two have drifted. CI runs that.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ const starter = join(root, 'starter');
 // Each project's own, never compared.
 const OWN = [/^README\.md$/, /^package\.json$/, /^data\//, /^node_modules\//];
 // Finished extras that learners don't need in front of them.
-const SOLUTION_ONLY = [/^src\/hooks\//, /\.test\.ts$/];
+const SOLUTION_ONLY = [/^src\/hooks\//, /^src\/voice-check\.ts$/, /\.test\.ts$/];
 
 const problems = [];
 const wanted = new Set();
@@ -57,6 +58,35 @@ for (const file of files(starter)) {
     rmSync(join(starter, file));
     console.log(`removed starter/${file}`);
   }
+}
+
+// "<!-- answer: Lesson 01, step 1 -->" in a README is followed by a code
+// block. Its contents come from the solution, so the two can't disagree.
+const answers = new Map(
+  [...wanted]
+    .filter((f) => f.endsWith('.ts'))
+    .flatMap((f) => regions(readFileSync(join(solution, f), 'utf8')))
+    .map((r) => [r.label.split(':')[0], r.body]),
+);
+const used = new Set();
+for (const folder of readdirSync(root).filter((f) => /^\d\d-/.test(f))) {
+  const path = join(root, folder, 'README.md');
+  const text = readFileSync(path, 'utf8');
+  const next = text.replace(/(<!-- answer: (.+?) -->\n+```ts\n)[\s\S]*?(```)/g, (all, open, name, close) => {
+    used.add(name);
+    if (answers.has(name)) return open + answers.get(name) + close;
+    problems.push(`${folder}/README.md asks for "${name}", which isn't in solution/.`);
+    return all;
+  });
+  if (next === text) continue;
+  if (checkOnly) problems.push(`An answer in ${folder}/README.md doesn't match solution/.`);
+  else {
+    writeFileSync(path, next);
+    console.log(`updated ${folder}/README.md`);
+  }
+}
+for (const name of answers.keys()) {
+  if (!used.has(name)) problems.push(`No lesson README shows the answer to "${name}".`);
 }
 
 const versions = (dir) => {

@@ -1,124 +1,210 @@
-# 02 — Send and Receive Real Texts
+# 02: Send and Receive Real Texts
 
-**~25 minutes, including signing up. Free Twilio account, your phone. This is
-the only lesson that sends you to the Twilio Console.**
+| | |
+|---|---|
+| **Time** | About 30 minutes, half of it setting up Twilio |
+| **You need** | Lesson 01 done, a phone with WhatsApp, and a free Twilio account |
+| **File you change** | `starter/src/twilio/messaging.ts` |
 
-## The idea
+## What you'll build
 
-![An outbound text, and the counter ticking while nobody answers](../images/02-text-waiting.png)
+By the end, your agent texts your real phone. You text back "hold them", and
+it finishes the job.
 
-*That counter is real time passing. By the end of this lesson the message on the left is on your phone, sent by code you wrote.*
+![A text from the agent, and the counter going up while it waits](../images/02-text-waiting.png)
 
-Lesson 01 built the pattern with a fake channel. This is the fun part where
-that stops being pretend: an actual message, on your actual phone, with no
-multi-day approval wait in the way. That last part isn't free — US SMS over
-a normal phone number requires carrier registration (A2P 10DLC) that can
-take anywhere from minutes to over a week to approve, which would turn this
-lesson into "come back next week." Texting here runs over the **Twilio
-WhatsApp Sandbox** instead: real messages, free, working in the next ten
-minutes. The root README's [Where to go next](../README.md#where-to-go-next)
-covers what changes for a
-production-grade SMS or WhatsApp Business sender.
+The texts go over WhatsApp, not SMS. In the US, sending SMS from code means
+registering with the phone carriers first, which can take days. Twilio's
+WhatsApp Sandbox is a shared test number you can use today.
 
-## Setup
+## Step 1: Set up Twilio
 
-1. **Twilio account.** Sign up at twilio.com. On the Console home page,
-   copy your **Account SID** (starts `AC`).
-2. **API Key.** Console → Account → API keys & tokens → Create API key.
-   Copy the SID (starts `SK`) and the Secret — the secret is shown once.
-   (This project always uses an API Key + Secret, never the Auth Token —
-   the Auth Token is a root credential for the whole account; an API Key
-   can be revoked on its own. See `project/AGENTS.md` for why this mattered
-   enough to check against Twilio's own guidance.)
-3. **Join the WhatsApp Sandbox.** In the Console, find Messaging → Try it
-   out → Send a WhatsApp message. It'll show a sandbox number and a join
-   code like `join happy-elephant`. From your own phone, text that exact
-   phrase to that number. You'll get a confirmation reply. This join lasts
-   **72 hours** — rejoin if it's been a few days.
+This is the only lesson with setup, and you do it once. Keep a note open. You
+need five things for step 2.
 
-   **Stay on a trial account for this.** The classic WhatsApp Sandbox is
-   only available on Twilio trial accounts — Twilio removes it once an
-   account is upgraded/paid, even if you never intended to leave trial. If
-   you don't see the Sandbox page at all, that's why; the fix isn't
-   re-registering, it's a different path entirely (a real, business-verified
-   WhatsApp sender — see [Where to go next](../README.md#where-to-go-next)).
-   Don't add a card to this account just to "see what happens."
-4. **Claim your free phone number, while you're already here.** You don't
-   need it until lesson 03, but you're in the Console now and going back
-   later costs you a second round of hunting through menus. Console → Phone
-   Numbers → Manage → Active Numbers. Every trial account comes with one at
-   no charge, so there may already be one sitting there. If not: Phone
-   Numbers → Buy a Number, make sure **Voice** is checked, and claim one —
-   trial credit covers it. Copy it in E.164 format. *(On a paid account
-   instead? A voice-capable number is about $1/month, bought the same way.)*
-5. **Configure.** In `project/`, `cp .env.example .env` and fill in
-   `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`,
-   `PRESENTER_PHONE_NUMBER` (your own number, the one you joined with,
-   E.164 format like `+15551234567`), and `TWILIO_VOICE_NUMBER` (the one you
-   just claimed). That's every credential the whole course needs except
-   the model key in lesson 04 — you won't be sent back to the Console again.
+1. **Make an account.** Sign up at [twilio.com](https://www.twilio.com/try-twilio)
+   with the phone you'll use for this course. Copy your **Account SID** from
+   the Console home page. It starts with `AC`.
+2. **Make an API key.** In the Console, find **API keys & tokens** and create a
+   key. Copy its **SID**, which starts with `SK`, and its **Secret**. Twilio
+   shows the secret only once.
+3. **Join the WhatsApp Sandbox.** In the Console, look for **Send a WhatsApp
+   message** or **Try out WhatsApp**. It shows a phone number and a code such
+   as `join happy-elephant`. Send that code to that number from WhatsApp on
+   your phone. You'll get a reply that says you've joined. This lasts three
+   days, then you send the code again.
+4. **Find your voice number.** Lesson 03 needs it, and this saves you a trip
+   back. In the Console, look for **Try out Voice** and copy the **From**
+   number. That's the number Twilio gave your trial account.
 
-## Your task
+Twilio has two versions of its Console, so a name or a menu may differ a little
+from what's here.
 
-Create the scripts folder and a file in it — the folder doesn't exist yet:
+## Step 2: Fill in your settings
 
 ```bash
-mkdir -p project/server/src/scripts
+cp .env.example .env
 ```
 
-`project/server/src/scripts/hello-whatsapp.ts`:
+Open the new `.env` file and fill in these five lines. Write phone numbers
+with a `+` and the country code, like `+15551234567`.
 
-```ts
-import '../env.js';
-import { sendMessage } from '../twilio/messaging.js';
-import { PRESENTER_NUMBER } from '../twilio/client.js';
+| Setting | What goes there |
+|---|---|
+| `TWILIO_ACCOUNT_SID` | Your Account SID |
+| `TWILIO_API_KEY_SID` | The API key's SID |
+| `TWILIO_API_KEY_SECRET` | The API key's secret |
+| `TWILIO_VOICE_NUMBER` | The From number from Try out Voice |
+| `PRESENTER_PHONE_NUMBER` | Your own phone |
 
-const sid = await sendMessage(PRESENTER_NUMBER(), 'Hello from a script, not a demo.');
-console.log(`Sent, sid=${sid}. Check your phone.`);
-```
-
-Run it from `project/server`:
+Git ignores `.env`, so your secrets stay on your computer. Now check the
+account before you write any code:
 
 ```bash
-npx tsx src/scripts/hello-whatsapp.ts
-```
-
-You should get a real WhatsApp message within a few seconds. That's a
-message your own code sent, over infrastructure Twilio runs, landing on a
-phone in your actual hand. First time always feels like it shouldn't have
-been that easy.
-
-## Verify it
-
-```bash
-cd project
 npm run preflight
 ```
 
-This is the same check the live demo runs before going on stage — it sends
-a real message and polls the message resource's actual delivery `status`,
-not just the HTTP response code (a `201` from Twilio proves the request was
-accepted, not that anything arrived). Run this any time you're not sure the
-sandbox connection is still good.
+It should end with `PASS`, and a test message should arrive on your phone. If
+it says `FAIL`, see [If Twilio won't send your message](#if-twilio-wont-send-your-message).
 
-## What to notice
+## Step 3: Send a text
 
-Open `project/server/src/twilio/messaging.ts`. `sendMessage()` and
-`listInboundSince()` both add a `whatsapp:` prefix to every number — that
-one prefix is the entire difference between this code sending SMS and
-sending WhatsApp. `listInboundSince()` is also how the rest of this app
-"receives" texts: it polls Twilio's message list rather than waiting on a
-webhook. [Lesson 04](../04-stay-reachable-after-the-call/) is where that
-polling pattern gets reused for something more interesting than one script.
+**Change:** `sendMessage()` in `starter/src/twilio/messaging.ts`
 
-## If you handed this lesson to an agent instead
+Find `#region Lesson 02, step 3` and replace the `TODO` and the `throw` line:
 
-The account-setup steps (1-4) need you personally — an agent can't join a
-WhatsApp Sandbox on your behalf. Once `.env` is filled in, the rest is
-agent-shaped: *"Create `hello-whatsapp.ts` per this lesson, run it, then
-run `npm run preflight` and confirm it reports PASS."*
+1. Get Twilio's client with `getTwilioClient()`.
+2. Call `client.messages.create()` with `to`, `from` and `body`. The `from`
+   number is `WHATSAPP_NUMBER()`. Wrap both numbers in `asWhatsApp()`.
+3. Return the message's `sid`, which is its ID.
+
+`asWhatsApp()` puts `whatsapp:` in front of a number. That's how Twilio knows
+to send a WhatsApp message and not an SMS.
+
+<details>
+<summary>Show the code</summary>
+
+<!-- answer: Lesson 02, step 3 -->
+```ts
+  const client = getTwilioClient();
+  const message = await client.messages.create({
+    to: asWhatsApp(to),
+    from: asWhatsApp(WHATSAPP_NUMBER()),
+    body,
+  });
+  return message.sid;
+```
+
+</details>
+
+## Step 4: Read the replies
+
+**Change:** `listInboundSince()` in the same file
+
+Your loop from lesson 01 calls this one every two seconds. Find
+`#region Lesson 02, step 4` and replace the `TODO` and the `throw` line:
+
+1. Get the client again.
+2. Call `client.messages.list()`. You want messages **to** the Sandbox number,
+   with `dateSentAfter` set to `oneSecondBefore(since)`, and a `limit` of 50.
+3. Hand the list to `toInbound(messages, since, opts.from)` and return what it
+   gives you. It keeps only the replies from the right person.
+
+<details>
+<summary>Show the code</summary>
+
+<!-- answer: Lesson 02, step 4 -->
+```ts
+  const client = getTwilioClient();
+  const messages = await client.messages.list({
+    to: asWhatsApp(WHATSAPP_NUMBER()),
+    dateSentAfter: oneSecondBefore(since),
+    limit: 50,
+  });
+  return toInbound(messages, since, opts.from);
+```
+
+</details>
+
+## Step 5: Check your code
+
+```bash
+npm run check 2
+```
+
+This doesn't send anything. It looks at what your code asks Twilio to do.
+
+```
+Lesson 02: Send and Receive Real Texts
+  ✓ Step 3: sendMessage() sends your words over WhatsApp
+  ✓ Step 3: sendMessage() returns the message sid
+  ✓ Step 4: listInboundSince() asks for messages to the Sandbox number
+  ✓ Step 4: listInboundSince() returns the replies, oldest first
+
+  Lesson 02 works.
+```
+
+## Step 6: See it work
+
+`npm start` runs your agent for real. Have your phone ready, because you get
+20 seconds to answer.
+
+```bash
+npm start
+```
+
+Open `http://localhost:4200` and click **Run**. When the text arrives, reply
+`hold them`. The agent finishes the job and texts you what it did.
+
+Too slow? You'll see "the agent can't call anyone yet". That's lesson 03.
+Click **Run** and try again.
+
+The app shows a **NO MODEL KEY** badge. That's expected, and lesson 04 explains
+it. Press **Ctrl-C** when you're done.
+
+## What just happened
+
+- **You didn't touch lesson 01's code.** It waits for a reply the same way,
+  whether the phone is pretend or real.
+- **Your code asks Twilio for new messages.** Many apps have Twilio call them
+  instead, with a webhook. That needs a public web address, and your laptop
+  doesn't have one.
+- **You used an API key, not your account's Auth Token.** The Auth Token opens
+  the whole account. You can cancel an API key without breaking anything else.
+
+## If you're stuck
+
+The finished file is `solution/src/twilio/messaging.ts`.
+
+### If Twilio won't send your message
+
+| What you see | What to do |
+|---|---|
+| `hasn't joined the WhatsApp Sandbox` | Send the `join` code from your phone again. It lasts three days |
+| `Missing required env var` | That line in `.env` is empty, or `.env` isn't in the top folder |
+| A message about templates or content | Your account can't send its own words. Read on |
+
+Twilio's docs say that
+[trial accounts in its new Console](https://www.twilio.com/docs/usage/trials)
+can only send ready-made WhatsApp messages, like appointment reminders. The
+[WhatsApp Sandbox](https://www.twilio.com/docs/whatsapp/sandbox), which can
+send your own words, is in the older Console. If your account has that limit,
+you can still finish the course:
+
+1. Write the code in steps 3 and 4, and run `npm run check 2`.
+2. In every lesson, use `npm run practice` where it says `npm start`. All of
+   your code from lessons 01 and 04 still runs, with the pretend phone.
+
+## Hand it to your coding agent
+
+Steps 1 and 2 are yours. Don't paste secrets into a chat. Then:
+
+> Follow 02-send-and-receive-real-texts/README.md from step 3. Change only
+> starter/src/twilio/messaging.ts, and write it yourself instead of
+> copying the answer. Leave .env alone. Stop when `npm run check 2` passes.
+
+Do step 6 yourself, since the text goes to your phone.
 
 ## Next
 
-**[03 — Place a Real Call](../03-place-a-real-call/)** — same account, a
-real phone ringing.
+[03: Place a Real Call](../03-place-a-real-call/)
