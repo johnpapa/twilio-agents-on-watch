@@ -30,6 +30,8 @@ export const loadedEnvFiles: string[] = [];
 
 for (const path of [...new Set(candidates)]) {
   if (!existsSync(path)) continue;
-  config({ path, override: false });
+  // quiet: dotenv prints a line to stdout otherwise, and Claude Code can't read
+  // the hook's answer (hooks/ask-human-hook.ts) when something comes before it.
+  config({ path, override: false, quiet: true });
   loadedEnvFiles.push(path);
 }

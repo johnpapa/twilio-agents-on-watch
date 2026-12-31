@@ -44,24 +44,26 @@ const POST_CALL_WAIT_MS = Number(process.env.HOOK_POST_CALL_WAIT_MS ?? 120_000);
 
 export type Decision = 'allow' | 'deny' | 'ask';
 
+const YES = '(?:y|yes|yep|yeah|ok|okay|go|go ahead|do it|approved?|allow|ship it)';
+/** The whole reply has to be a yes, with room for "yes, do it" and "yes please". */
+const PLAIN_YES = new RegExp(`^${YES}(?: (?:${YES}|please|thanks|thank you))*$`);
+
 /**
  * Map a free-text reply to a permission decision.
  *
- * Deliberately conservative: anything that isn't a recognisable yes becomes
- * `deny`, and silence becomes `ask` (falls back to Claude Code's normal
- * prompt) rather than `allow`. A hook that fails open would be a very
- * expensive bug.
+ * Deliberately conservative: only a plain yes is `allow`. "Yes, but keep the
+ * newest backup" starts with yes, and isn't a yes to the command as written.
+ * Everything else is `deny`, and silence becomes `ask` (falls back to Claude
+ * Code's normal prompt). A hook that fails open would be a very expensive bug.
  */
 export function decisionFromReply(reply: string | null | undefined): Decision {
   if (!reply) return 'ask';
-  const text = reply.trim().toLowerCase();
-  if (/^(y|yes|yep|yeah|ok|okay|go|do it|approve[d]?|allow|ship it)\b/.test(text)) {
-    return 'allow';
-  }
-  if (/^(n|no|nope|stop|don'?t|deny|reject|cancel|abort)\b/.test(text)) {
-    return 'deny';
-  }
-  return 'deny';
+  const words = reply
+    .toLowerCase()
+    .replace(/[\s.,!]|👍[🏻-🏿]?/gu, ' ')
+    .replace(/ +/g, ' ')
+    .trim();
+  return PLAIN_YES.test(words) ? 'allow' : 'deny';
 }
 
 /** One-line summary of what the agent wants to do, for the text body. */
@@ -132,7 +134,13 @@ async function main(): Promise<void> {
     emit('ask', 'No reply to the text or the call -- falling back to the normal prompt.');
     return;
   }
-  emit(decision, `Human replied "${reply?.body?.trim()}" after ${via}.`);
+  const said = `Human replied "${reply?.body?.trim()}" after ${via}.`;
+  if (decision === 'deny') {
+    // Claude reads this reason, so tell it what to do with "yes, but ...".
+    emit('deny', `${said} This was not approved as written. If the reply asks for a change, make it and ask again. If it says no, don't do this another way.`);
+    return;
+  }
+  emit(decision, said);
 }
 
 // Never take the agent down. A broken hook should hand control back to the
