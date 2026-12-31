@@ -66,11 +66,18 @@ worth pitching as a product.
 
 `ask-human-hook.test.ts` (`npx tsx src/hooks/ask-human-hook.test.ts`) covers
 the decision logic, which is the part that would be expensive to get wrong:
-an ambiguous reply resolves to `deny`, and no reply at all resolves to `ask`
-so Claude Code falls back to its normal prompt. It never fails open. A thrown
-error returns `ask` too, rather than crashing the agent session.
 
-**Not tested:** the Twilio round trip and a live Claude Code invocation. Both
-need real credentials and a real agent session. The JSON contract has been
-exercised by piping a `PreToolUse` payload in, but nobody has yet watched
-this approve a real tool call from a phone.
+- Only a plain yes resolves to `allow`.
+- Anything else resolves to `deny`, including "yes, but keep the newest
+  backup". Your words go back to Claude Code, so it can change the command and
+  ask again.
+- No reply at all resolves to `ask`, so Claude Code falls back to its normal
+  prompt. A thrown error returns `ask` too, rather than crashing the session.
+
+It also checks that loading `.env` prints nothing. Claude Code reads the hook's
+output as JSON, and ignores the answer when anything comes before it.
+
+**Tried by hand:** a real Claude Code session, with a stand-in for Twilio. A
+yes let the command run, and "yes, but keep the newest backup" kept it.
+
+**Not tested:** the Twilio round trip, which needs real credentials and a phone.
