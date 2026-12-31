@@ -32,9 +32,22 @@ Wire it up in `.claude/settings.json`:
 Uses the same `.env` as the demo. `HOOK_WAIT_MS` sets the wait before the call
 (default 120s), `HOOK_POST_CALL_WAIT_MS` the wait after it (default 120s).
 
+- **One question at a time.** If two commands need you, the second text waits
+  until the first is answered, for up to 5 minutes. Then Claude Code shows its
+  normal prompt.
+- **You see everything you approve.** The text has the whole command. If it's
+  too long for a text, you're asked to answer at your computer instead.
+- **Two texts are one answer.** "Yes" and then "but keep the newest backup" isn't
+  a yes, if you send them within a couple of seconds.
+- **Answer the newest text.** A reply doesn't say which question it's for, so a
+  late yes to an old text counts for the one that's waiting now.
+- **If you make the waits longer,** also raise the hook's `timeout` in
+  `.claude/settings.json`. Claude Code stops a hook after 10 minutes, and
+  then carries on as if the hook wasn't there.
+
 **Nothing in the demo imports this file.** `npm run solution` and `npm run solution:live`
 both run the custom agent in `solution/src/agent/`. What the two share is the
-Twilio plumbing underneath — `sendMessage`, `pollForReply` and
+Twilio plumbing underneath — `sendMessage`, `listInboundSince` and
 `placeEscalationCall` are one implementation, imported by both — so this is
 the same ladder reached through a different door, not a second copy of it.
 

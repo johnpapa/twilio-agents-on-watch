@@ -31,9 +31,12 @@
  * NOT WIRED INTO THE FIVE-MINUTE DEMO, on purpose -- see hooks/README.md for
  * why the live demo stays a custom agent.
  */
+import { realpathSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import '../env.js';
-import { sendMessage } from '../twilio/messaging.js';
-import { pollForReply } from '../agent/ask-human.js';
+import { listInboundSince, sendMessage } from '../twilio/messaging.js';
 import { placeEscalationCall } from '../twilio/voice.js';
 import { PRESENTER_NUMBER } from '../twilio/client.js';
 
@@ -41,6 +44,14 @@ import { PRESENTER_NUMBER } from '../twilio/client.js';
 const WAIT_MS = Number(process.env.HOOK_WAIT_MS ?? 120_000);
 /** How long to wait after the call before giving up and handing control back. */
 const POST_CALL_WAIT_MS = Number(process.env.HOOK_POST_CALL_WAIT_MS ?? 120_000);
+/** How long to wait while another question is out. Claude Code stops a hook after 10 minutes. */
+const TURN_WAIT_MS = 300_000;
+/** WhatsApp takes 1,600 characters. This leaves room for the words around it. */
+const MAX_SHOWN = 1200;
+/** Enough of a command to recognise it on a call. The text has all of it. */
+const MAX_SPOKEN = 200;
+/** Any free port works. Whichever hook holds it is the one asking. */
+const TURN_PORT = 47913;
 
 export type Decision = 'allow' | 'deny' | 'ask';
 
@@ -66,17 +77,142 @@ export function decisionFromReply(reply: string | null | undefined): Decision {
   return PLAIN_YES.test(words) ? 'allow' : 'deny';
 }
 
-/** One-line summary of what the agent wants to do, for the text body. */
+/**
+ * Everything the agent wants to do, for the text body. Nothing is cut or left
+ * out, because a yes approves all of it. The one exception is Claude's own
+ * description of a shell command, which could make a risky command sound safe.
+ */
 export function describeToolCall(toolName: string, toolInput: unknown): string {
-  if (toolInput && typeof toolInput === 'object') {
-    const input = toolInput as Record<string, unknown>;
-    const detail = input.command ?? input.file_path ?? input.path ?? input.url;
-    if (typeof detail === 'string') {
-      const trimmed = detail.length > 300 ? `${detail.slice(0, 300)}…` : detail;
-      return `${toolName}: ${trimmed}`;
-    }
+  if (!toolInput || typeof toolInput !== 'object') return toolName;
+  const { ...input } = toolInput as Record<string, unknown>;
+  if (/^(Bash|PowerShell)$/.test(toolName) && typeof input.command === 'string') delete input.description;
+
+  const fields = Object.entries(input);
+  if (fields.length === 0) return toolName;
+  const show = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
+  if (fields.length === 1) return `${toolName}: ${show(fields[0][1])}`;
+  return [toolName, ...fields.map(([name, value]) => `${name}: ${show(value)}`)].join('\n');
+}
+
+export interface Answer {
+  decision: Decision;
+  reason: string;
+}
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * One question at a time, across every Claude Code session on this computer.
+ * Replies don't say which question they answer, so with two out, one yes would
+ * approve both. Holding a local port is the lock, because the system frees it
+ * even if the hook is killed. Returns null when the wait runs out.
+ */
+async function takeTurn(waitMs: number, port: number): Promise<(() => void) | null> {
+  const end = Date.now() + waitMs;
+  for (;;) {
+    // Hang up on anyone who connects, because an open connection would keep the
+    // hook from exiting.
+    const server = createServer((socket) => socket.destroy()).unref();
+    const error = await new Promise<NodeJS.ErrnoException | null>((done) => {
+      server.once('error', done);
+      server.listen(port, '127.0.0.1', () => done(null));
+    });
+    if (!error) return () => server.close();
+    if (error.code !== 'EADDRINUSE') throw error;
+    if (Date.now() >= end) return null;
+    await sleep(Math.min(500, waitMs));
   }
-  return toolName;
+}
+
+/** Text, wait, call, wait again. No answer is always `ask`, never `allow`. */
+export async function askByPhone(
+  event: { tool_name?: string; tool_input?: unknown; cwd?: string },
+  { waitMs = WAIT_MS, postCallWaitMs = POST_CALL_WAIT_MS, turnMs = TURN_WAIT_MS, pollMs = 2500, port = TURN_PORT } = {},
+): Promise<Answer> {
+  if (!event.tool_name || !event.tool_input || typeof event.tool_input !== 'object') {
+    return { decision: 'ask', reason: 'Nothing to show in a text -- falling back to the normal prompt.' };
+  }
+  const what = describeToolCall(event.tool_name, event.tool_input);
+  const who = event.cwd ? `Your agent in ${basename(event.cwd)}` : 'Your agent';
+  const to = PRESENTER_NUMBER();
+
+  const endTurn = await takeTurn(turnMs, port);
+  if (!endTurn) {
+    return { decision: 'ask', reason: 'Another question is still waiting for a reply -- falling back to the normal prompt.' };
+  }
+  try {
+    // The code block below ends at the first ```, so a command can't have one.
+    if (what.length > MAX_SHOWN || what.includes('```')) {
+      await sendMessage(to, `${who} wants to use ${event.tool_name}, and a text can't show all of it. Please answer at your computer.`);
+      return { decision: 'ask', reason: "A text can't show all of it -- falling back to the normal prompt." };
+    }
+
+    const sentAt = new Date();
+    // In a code block, because WhatsApp hides the * and _ in plain text.
+    await sendMessage(to, `${who} wants to run:\n\n\`\`\`${what}\`\`\`\n\nReply "yes" or "no".`);
+    // Anything already here was sent before you could read this question.
+    const earlier = new Set((await listInboundSince(sentAt, { from: to })).map((m) => m.sid));
+
+    const newReplies = async () =>
+      (await listInboundSince(sentAt, { from: to })).filter((m) => !earlier.has(m.sid)).map((m) => m.body);
+    const waitForReply = async (ms: number): Promise<string | null> => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if ((await newReplies()).length > 0) {
+          // Look once more, for people who send "yes" and "but not the newest"
+          // as two texts. All of it has to be a yes.
+          await sleep(pollMs);
+          return (await newReplies()).join('\n');
+        }
+        await sleep(pollMs);
+      }
+      return null;
+    };
+
+    // Same second rung as the demo agent: silence is ambiguous, so try the other
+    // channel rather than deciding on the human's behalf. Without this the hook
+    // was only the first rung of the ladder, which is not what the talk claims.
+    let via = 'text';
+    let reply = await waitForReply(waitMs);
+    if (reply === null) {
+      const spoken = what.length > MAX_SPOKEN ? `${what.slice(0, MAX_SPOKEN)}. There's more, so read the text before you answer` : what;
+      await placeEscalationCall(to, `${who} wants to run: ${spoken}. Reply yes or no.`);
+      via = 'a phone call';
+      reply = await waitForReply(postCallWaitMs);
+    }
+
+    const decision = decisionFromReply(reply);
+    if (decision === 'ask') {
+      return { decision, reason: 'No reply to the text or the call -- falling back to the normal prompt.' };
+    }
+    const said = `Human replied "${reply?.trim()}" after ${via}.`;
+    if (decision === 'allow') return { decision, reason: said };
+    // Claude reads this reason, so tell it what to do with "yes, but ...".
+    return {
+      decision,
+      reason: `${said} This was not approved as written. If the reply asks for a change, make it and ask again. If it says no, don't do this another way.`,
+    };
+  } finally {
+    endTurn();
+  }
+}
+
+/**
+ * True when this file was started, and not imported by a test. If this is
+ * wrong, the hook says nothing and nobody is asked. So it ignores the
+ * differences between two spellings of one path: links, slashes, upper case
+ * and a missing `.ts`.
+ */
+export function startedDirectly(script: string | undefined, thisFile = fileURLToPath(import.meta.url)): boolean {
+  const plain = (path: string) => {
+    try {
+      path = realpathSync(path);
+    } catch {
+      // Not a path on this computer, or it has no `.ts`. Compare it as typed.
+    }
+    return path.replace(/\\/g, '/').replace(/\.[cm]?[jt]s$/, '').toLowerCase();
+  };
+  return script !== undefined && plain(script) === plain(thisFile);
 }
 
 async function readStdin(): Promise<string> {
@@ -85,7 +221,7 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function emit(decision: Decision, reason: string): void {
+function emit({ decision, reason }: Answer): void {
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
@@ -97,56 +233,14 @@ function emit(decision: Decision, reason: string): void {
   );
 }
 
-async function main(): Promise<void> {
-  const raw = await readStdin();
-  const event = JSON.parse(raw) as { tool_name?: string; tool_input?: unknown };
-  const what = describeToolCall(event.tool_name ?? 'a tool', event.tool_input);
-
-  const to = PRESENTER_NUMBER();
-  const question = `Your agent wants to run: ${what}. Reply yes or no.`;
-  const sentAt = new Date();
-  await sendMessage(to, `Your agent wants to run:\n\n${what}\n\nReply "yes" or "no".`);
-
-  let reply = await pollForReply({
-    from: to,
-    since: sentAt,
-    timeoutMs: WAIT_MS,
-    intervalMs: 2500,
-  });
-
-  // Same second rung as the demo agent: silence is ambiguous, so try the other
-  // channel rather than deciding on the human's behalf. Without this the hook
-  // was only the first rung of the ladder, which is not what the talk claims.
-  let via = 'text';
-  if (!reply) {
-    await placeEscalationCall(to, question);
-    via = 'a phone call';
-    reply = await pollForReply({
-      from: to,
-      since: sentAt,
-      timeoutMs: POST_CALL_WAIT_MS,
-      intervalMs: 2500,
-    });
-  }
-
-  const decision = decisionFromReply(reply?.body);
-  if (decision === 'ask') {
-    emit('ask', 'No reply to the text or the call -- falling back to the normal prompt.');
-    return;
-  }
-  const said = `Human replied "${reply?.body?.trim()}" after ${via}.`;
-  if (decision === 'deny') {
-    // Claude reads this reason, so tell it what to do with "yes, but ...".
-    emit('deny', `${said} This was not approved as written. If the reply asks for a change, make it and ask again. If it says no, don't do this another way.`);
-    return;
-  }
-  emit(decision, said);
-}
-
 // Never take the agent down. A broken hook should hand control back to the
 // normal permission prompt, not crash the session or silently allow.
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop() ?? '')) {
-  main().catch((err) => {
-    emit('ask', `Escalation hook failed (${err instanceof Error ? err.message : err}).`);
-  });
+if (startedDirectly(process.argv[1])) {
+  readStdin()
+    .then((raw) => askByPhone(JSON.parse(raw)))
+    .catch((err): Answer => ({
+      decision: 'ask',
+      reason: `Escalation hook failed (${err instanceof Error ? err.message : err}).`,
+    }))
+    .then(emit);
 }
